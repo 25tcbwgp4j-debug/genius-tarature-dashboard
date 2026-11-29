@@ -93,7 +93,8 @@ export function GestioneRiparazione({ rid, amb, info, sid, operatore, onCambiata
       {d.bozza ? (
         <div className="flex flex-wrap gap-2 rounded-lg border-2 border-dashed p-2">
           <span className="w-full text-xs">Bozza «Salvata per dopo»: controllabile anche in GSX web.</span>
-          <Button size="sm" disabled={!!busy} onClick={inviaBozza}>{busy === "invio" ? <Loader2 className="animate-spin" /> : <Send />}Invia ad Apple</Button>
+          <Button size="sm" disabled={!!busy || (amb === "prod" && info?.invio_prod_consentito === false)} onClick={inviaBozza}
+            title={amb === "prod" && info?.invio_prod_consentito === false ? "In PRODUZIONE l'invio ad Apple lo fa solo Christian: la bozza resta salvata in GSX («Salvate per dopo»)" : undefined}>{busy === "invio" ? <Loader2 className="animate-spin" /> : <Send />}Invia ad Apple</Button>
           <Button size="sm" variant="destructive" disabled={!!busy} onClick={() => window.confirm(`Eliminare la bozza ${rid}?`) && aggiorna({ stato: "DELR", confermato: true }, "delr")}><Trash2 />Annulla bozza (DELR)</Button>
         </div>
       ) : !chiusa && (

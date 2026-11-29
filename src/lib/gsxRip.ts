@@ -9,7 +9,7 @@ const post = <T,>(p: string, b: unknown): Promise<T> => fetchAPI(`${B}${p}`, { m
 const get = <T,>(p: string): Promise<T> => fetchAPI(`${B}${p}`, { timeoutMs: 170000 });
 
 export type InfoAmbiente = {
-  predefinito: Ambiente; produzione_bloccata: boolean; scritture_produzione: string[]; tecnico_predefinito: Record<Ambiente, string>;
+  predefinito: Ambiente; produzione_bloccata: boolean; invio_prod_consentito?: boolean; scritture_produzione: string[]; tecnico_predefinito: Record<Ambiente, string>;
   tipi: Record<string, string>; non_riparazione: Record<string, string>; coperture: Record<string, string>; stati: Record<string, string>;
   stati_speciali: Record<string, string>; resi_parte: Record<string, string>;
 };

@@ -62,6 +62,8 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
   const setCli = (k: Partial<Pratica["cliente"]>) => setP((x) => ({ ...x, cliente: { ...x.cliente, ...k } }));
   const setInd = (k: Partial<Pratica["cliente"]["indirizzo"]>) => setP((x) => ({ ...x, cliente: { ...x.cliente, indirizzo: { ...x.cliente.indirizzo, ...k } } }));
   const ro = amb === "prod" && !!info?.produzione_bloccata;
+  // 29/11/2026 (Christian): in produzione tutti salvano la bozza, l'invio ad Apple solo lui
+  const noInvio = amb === "prod" && info?.invio_prod_consentito === false;
 
   // tecnici dal GSX (predefinito: Christian in produzione, l'unico tecnico in PROVA)
   useEffect(() => {
@@ -425,12 +427,16 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
             </div>)}
           {riep && <RiepilogoApple r={riep} rid={rid} amb={amb} prezzi={Object.fromEntries(p.parti.map((x) => [x.number, x.prezzo ?? null]))} />}
           {esitoInvio && <MessaggiApple esito={esitoInvio} conferme={conferme} onConferma={(id, v) => setConferme((c) => ({ ...c, [id]: v }))} />}
+          {riep && !inviata && noInvio && (
+            <div className="rounded-lg border-2 border-amber-500 bg-amber-50 p-2 text-sm dark:bg-amber-950/30">
+              Bozza salvata in GSX. In produzione l&apos;invio ad Apple lo fa solo Christian: premi «Lascia in bozza» e avvisalo.</div>)}
           {riep && !inviata && (
             <div className="sticky bottom-0 flex flex-wrap justify-end gap-2 border-t bg-background/95 py-2 backdrop-blur">
               <Button variant="destructive" disabled={!!busy} onClick={annullaBozza}>{busy === "annulla" ? <Loader2 className="animate-spin" /> : <Trash2 />}Annulla bozza</Button>
               <Button variant="outline" disabled={!!busy} onClick={salvaBozza} title="Ri-salva la bozza con le modifiche">Aggiorna bozza</Button>
               <Button variant="outline" disabled={!!busy} onClick={() => { toast.success(`Bozza ${rid} lasciata in GSX: controllala in «Salvate per dopo»`); onFatto?.(rid); onChiudi?.(); }}>Lascia in bozza (controllo su GSX)</Button>
-              <Button disabled={!!busy || (esitoInvio?.da_confermare.length ? esitoInvio.da_confermare.some((m) => !conferme[m.id!]) : false)} onClick={invia}>
+              <Button disabled={!!busy || noInvio || (esitoInvio?.da_confermare.length ? esitoInvio.da_confermare.some((m) => !conferme[m.id!]) : false)} onClick={invia}
+                title={noInvio ? "In PRODUZIONE l'invio ad Apple lo fa solo Christian: la bozza resta salvata in GSX («Salvate per dopo»)" : undefined}>
                 {busy === "invio" ? <Loader2 className="animate-spin" /> : <Send />}Invia ad Apple</Button>
             </div>)}
           {inviata && (
