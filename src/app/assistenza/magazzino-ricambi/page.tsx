@@ -27,7 +27,7 @@ type Tipo = "ricambio" | "display" | "scheda_logica" | "top_case" | "garanzia" |
 interface Riga {
   id: number; tipo: Tipo; codice: string | null; codice_ricambio: string | null; mpn: string | null; descrizione: string; modelli: string | null;
   qta_nuovo: number; qta_usato: number; posizione: string | null; scaffale: string | null; confezione: string | null;
-  codici_alt: string | null; gsx_descrizione: string | null; gsx_stato: string | null; gsx_costo?: number | null;
+  codici_alt: string | null; gsx_descrizione: string | null; gsx_stato: string | null; gsx_costo?: number | null; gsx_sostituzione?: number | null;
   gsx_sostituito_da: string | null; gsx_verificato_il: string | null; stato: string | null;
   etichetta: string | null; grado: string | null; colore: string | null; anno: string | null;
   data_riparazione: string | null; scadenza: string | null;
@@ -601,7 +601,7 @@ export default function MagazzinoRicambi() {
                 {pezzi && <th className="p-2">Stato</th>}
                 {gar ? <><th className="p-2">Riparato il</th><th className="p-2">Scadenza</th></>
                   : <><th className="p-2 text-right">Nuovi</th><th className="p-2 text-right">Usati</th><th className="p-2 text-right" title="0 = nessuna soglia">Scorta min.</th></>}
-                <th className="p-2">Dove</th>{titolare && <th className="p-2 text-right">Costo</th>}
+                <th className="p-2">Dove</th>{titolare && <th className="p-2 text-right" title="Prezzo d'acquisto Genius letto dal GSX, IVA esclusa (solo titolare)">Costo GSX</th>}
                 <th className="p-2">Ultima conta</th><th className="p-2" />
               </tr>
             </thead>
@@ -644,7 +644,11 @@ export default function MagazzinoRicambi() {
                   </>}
                   <td data-label="Dove" className="p-2 whitespace-nowrap">{r.posizione ? <span className="font-semibold">{r.posizione}</span> : null}
                     {r.scaffale ? <div className="text-xs">{r.scaffale}</div> : null}{r.confezione ? <div className="text-xs text-gray-500">{r.confezione.toLowerCase()}</div> : null}</td>
-                  {titolare && <td data-label="Costo" className="p-2 text-right">{r.costo != null ? euro(r.costo) : ""}</td>}
+                  {/* 29/11/2026: accanto al codice il prezzo del GSX (stock; sotto, col reso del pezzo guasto) e il costo scritto a mano se c'è */}
+                  {titolare && <td data-label="Costo GSX" className="p-2 text-right whitespace-nowrap" data-testid="costo-gsx">
+                    {r.gsx_costo != null ? <div className="font-semibold">{euro(r.gsx_costo)}</div> : r.gsx_stato === "fuori_vendita" ? <div className="text-xs text-gray-400">non più sul GSX</div> : null}
+                    {r.gsx_sostituzione != null && r.gsx_sostituzione !== r.gsx_costo ? <div className="text-xs text-gray-500">col reso {euro(r.gsx_sostituzione)}</div> : null}
+                    {r.costo != null ? <div className="text-xs text-gray-500">pagato {euro(r.costo)}</div> : null}</td>}
                   <td data-label="Ultima conta" className="p-2 text-xs text-gray-500 whitespace-nowrap">{data(r.inventario_il)}</td>
                   <td className="p-2 whitespace-nowrap">
                     {r.attivo ? (
