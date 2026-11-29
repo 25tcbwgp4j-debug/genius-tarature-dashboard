@@ -151,6 +151,8 @@ export interface Combo { fonte?: string;  modello_chiave: string | null; modello
 export interface Proposte { modello_nome?: string | null; modello_come?: string;  modello_chiave: string | null; famiglia: string | null;
   fonte: "modello" | "famiglia" | "tutte" | "vicino" | "ricerca" | "modello_scelto" | "filtro" | ""; nota?: string; vicini?: ModelloVoci[];
   voci: VoceProposta[]; combo: Combo[]; pollici_scheda?: number | null; anno_scheda?: number | null;
+  /** 29/11/2026 (Christian): Mac dedotto dal solo prodotto (senza anno né seriale) fra più modelli: il banco deve scegliere */
+  modello_incerto?: boolean; modelli_candidati?: { chiave: string; nome: string; anno?: number | null; pollici?: number | null }[];
   filtri?: { pollici: number[]; anni: number[]; modelli: ModelloVoci[] };
   interventi: { codice: string; etichetta: string; voci: number }[];
   /** 06/11/2026 (Christian): con la ricerca libera, le righe dei preventivi già fatti (accettati o no) che la contengono */

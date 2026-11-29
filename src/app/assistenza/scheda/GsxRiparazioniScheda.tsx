@@ -21,6 +21,9 @@ export function GsxRiparazioniScheda({ sid, seriale, famiglia, descrizione, ro, 
   useEffect(() => { carica(); }, [carica]);
   // 23/11/2026 (Christian, 63500): tutti i tipi di riparazione della famiglia (iPad: programma batteria, display, scocca, garanzia…)
   const [rapide, setRapide] = useState<Scorciatoia[]>([]);
+  // 29/11/2026 (Christian, Blocco 3): in evidenza le «opzioni base principali» della famiglia; le altre sotto «Altre riparazioni Apple (N)»
+  const [altre, setAltre] = useState(false);
+  const principali = rapide.filter((r) => r.principale), restanti = rapide.filter((r) => !r.principale);
   useEffect(() => { ripScorciatoie(famiglia || "", descrizione || "").then((x) => setRapide(x.gruppo ? x.scorciatoie : [])).catch(() => {}); }, [famiglia, descrizione]);
   return (
     <Sezione titolo="Riparazioni Apple (GSX)" icona={<Apple />} sottotitolo={righe.length ? `${righe.length} dal gestionale` : undefined}
@@ -28,7 +31,11 @@ export function GsxRiparazioniScheda({ sid, seriale, famiglia, descrizione, ro, 
       {!ro && (
         <div className="flex flex-wrap gap-2" data-testid="gsx-apri">
           <Button size="sm" onClick={() => setApri("")}><Apple />Apri riparazione Apple</Button>
-          {rapide.map((r) => <Button key={r.chiave} size="sm" variant="outline" onClick={() => setApri(r.chiave)} title="Precompila difetto, ricambio e prezzo con i codici letti da Apple">{r.titolo}</Button>)}
+          {principali.map((r) => <Button key={r.chiave} size="sm" variant="secondary" className="font-semibold" onClick={() => setApri(r.chiave)} title="Precompila difetto, ricambio e prezzo con i codici letti da Apple">{r.titolo}</Button>)}
+          {restanti.length > 0 && (principali.length > 0
+            ? <Button size="sm" variant="ghost" onClick={() => setAltre((v) => !v)}>{altre ? "Nascondi altre riparazioni" : `Altre riparazioni Apple (${restanti.length})`}</Button>
+            : null)}
+          {(altre || principali.length === 0) && restanti.map((r) => <Button key={r.chiave} size="sm" variant="outline" onClick={() => setApri(r.chiave)} title="Precompila difetto, ricambio e prezzo con i codici letti da Apple">{r.titolo}</Button>)}
           {rapide.length === 0 && <span className="self-center text-xs text-muted-foreground">«Apri riparazione Apple» = procedura completa: qualsiasi componente, difetto, ricambio, tipo e copertura.</span>}
           <a className="ml-auto self-center text-xs underline" href="/assistenza/gsx-riparazioni">Resi, escalation, ricerca →</a>
         </div>)}

@@ -88,9 +88,12 @@ export const ripProposta = (b: { amb: Ambiente; s: string; scorciatoia: string; 
   post<{ titolo: string; componente: { codice: string; nome: string } | null; difetto: { codice: string; nome: string } | null; ricambio: Ricambio | null;
     alternative: Ricambio[]; copertura: string | null; difetti_componente: { codice: string; nome: string }[];
     /** 23/11/2026: opzione di prezzo Apple del ricambio (BAT = programma batteria), unità intera, difetto da confermare, note pronte */
-    opzione_prezzo?: string | null; integrale?: boolean; scegli_difetto?: boolean; nota_cliente?: string; nota_tecnico?: string }>("/proposta", b);
+    opzione_prezzo?: string | null; integrale?: boolean; scegli_difetto?: boolean; nota_cliente?: string; nota_tecnico?: string;
+    /** 29/11/2026 (Christian, Blocco 3): ricambio non offerto da Apple per questo seriale → messaggio; avviso_blocca = non si precompila nulla */
+    avviso?: string | null; avviso_blocca?: boolean }>("/proposta", b);
 /** 23/11/2026 (Christian, 63500): i tipi di riparazione rapidi della famiglia del dispositivo (non solo le tre scorciatoie iPhone) */
-export type Scorciatoia = { chiave: string; titolo: string; integrale: boolean; variante: string | null };
+/** 29/11/2026 (Christian, Blocco 3): principale = «opzione base» in evidenza per la famiglia del dispositivo */
+export type Scorciatoia = { chiave: string; titolo: string; integrale: boolean; variante: string | null; principale?: boolean };
 export const ripScorciatoie = (famiglia = "", descrizione = "") =>
   get<{ gruppo: string; scorciatoie: Scorciatoia[] }>(`/scorciatoie?famiglia=${encodeURIComponent(famiglia)}&descrizione=${encodeURIComponent(descrizione)}`);
 export const ripScheda = (sid: string) => get<{ scheda: { id: string; sigla: string; seriale: string | null; modello: string | null; difetto: string | null; note: string | null;

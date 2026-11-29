@@ -145,7 +145,9 @@ export function NuovaScheda({ cfg, operatore, setOperatore, onClose, onCreata, o
         <div className="grid gap-5 lg:grid-cols-2">
           <div className="space-y-3">
             <div className="flex items-center gap-2 text-sm font-semibold">Cliente</div>
-            <CercaCliente autoFocus onScelto={(a) => { daRubrica(a); setSchedaCli(true); }} />
+            {/* 29/11/2026 (Christian): la scheda cliente completa NON si apre più da sola a ogni scelta dalla rubrica (andava chiusa
+                ogni volta): si apre da sola solo se all'anagrafica mancano sia il cellulare sia l'email; resta il pulsante «Scheda cliente» */}
+            <CercaCliente autoFocus onScelto={(a) => { daRubrica(a); if (!(a.cellulare_whatsapp || a.cellulare || a.telefono) && !a.email) setSchedaCli(true); }} />
             {anag && (
               <div className="flex flex-wrap items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-2 text-sm dark:bg-emerald-950/20">
                 Dalla rubrica: <b>{anag.denominazione}</b><PillTipo a={anag} />

@@ -50,12 +50,14 @@ const STATO: Record<string, string> = {
 /** 18/10/2026 (Christian): quando aggiungo un articolo allo scontrino mi devi dire se è l'ultimo, se ne restano 2
  *  o se va sotto la scorta minima — senza dover andare a guardare il magazzino. `dopo` = pezzi nel carrello. */
 function avvisaScorta(p: Prodotto, dopo: number) {
-  if (!p.gestisce_giacenza || p.serializzato) return;
-  const resta = Number(p.giacenza) - dopo, smin = Number(p.scorta_minima) || 0;
-  if (resta < 0) toast.warning(`${p.descrizione}: in magazzino ne risultano ${Number(p.giacenza)} (ne stai vendendo ${dopo}) — controlla la giacenza`, { duration: 9000 });
+  // 29/11/2026 (Christian): stessa regola del backend (cassa_api.valuta_scorta). Il seriale non esclude più (AirPods, mouse…
+  // si riordinano): esclusi solo usato/ricondizionato. Con soglia si avvisa solo quando QUESTO pezzo la attraversa o finisce.
+  if (!p.gestisce_giacenza || (p.serializzato && (p.categoria_merce === "usato_margine" || p.categoria_merce === "ricondizionato"))) return;
+  const g = Number(p.giacenza), resta = g - dopo, prima = resta + 1, smin = Number(p.scorta_minima) || 0;
+  if (resta < 0) toast.warning(`${p.descrizione}: in magazzino ne risultano ${g} (ne stai vendendo ${dopo}) — controlla la giacenza`, { duration: 9000 });
   else if (resta === 0) toast.warning(`⚠️ ${p.descrizione}: è l'ULTIMO pezzo — dopo questa vendita è esaurito, da riordinare`, { duration: 9000 });
+  else if (smin > 0) { if (prima > smin && resta <= smin) toast.warning(`${p.descrizione}: ne restano ${resta}, sotto la scorta minima di ${smin} — da riordinare`, { duration: 9000 }); }
   else if (resta <= 2) toast.warning(`${p.descrizione}: dopo questa vendita ne ${resta === 1 ? "resta 1" : `restano ${resta}`} — da riordinare`, { duration: 9000 });
-  else if (smin > 0 && resta <= smin) toast.warning(`${p.descrizione}: ne restano ${resta}, sotto la scorta minima di ${smin} — da riordinare`, { duration: 9000 });
 }
 
 export default function CassaPage() {

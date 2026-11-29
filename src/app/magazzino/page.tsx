@@ -46,7 +46,30 @@ const PAGINA = 100;
 const GIACENZE: { v: FiltroGiacenza; l: string }[] = [
   { v: "tutti", l: "Tutti" }, { v: "disponibili", l: "Disponibili" }, { v: "esauriti", l: "Esauriti" },
   { v: "sotto_scorta", l: "Sotto scorta" }, { v: "da_riordinare", l: "Da riordinare" }, { v: "negativi", l: "Negativi" },
+  // 29/11/2026 (Christian): merce a scaffale senza scorta minima → gli articoli su cui decidere la soglia
+  { v: "senza_soglia" as FiltroGiacenza, l: "Senza soglia (con giacenza)" },
 ];
+
+/** 29/11/2026 (Christian: «il magazzino va sottoscorta secondo quello che vogliamo indicare»): la scorta minima si cambia
+ *  direttamente in tabella; si salva quando si esce dal campo (endpoint di modifica già esistente). 0 = nessuna soglia. */
+function CampoScorta({ p, onSalvato }: { p: Prodotto; onSalvato: (r: Prodotto) => void }) {
+  const iniziale = String(Number(p.scorta_minima) || 0);
+  const [v, setV] = useState(iniziale);
+  const [busy, setBusy] = useState(false);
+  // il campo si riallinea al valore salvato con la key (id + soglia) data da chi lo usa
+  const salva = async () => {
+    const n = Number(v.replace(",", ".") || 0);
+    if (String(n) === iniziale) { setV(iniziale); return; }
+    if (!Number.isFinite(n) || n < 0) { toast.error("Scorta minima non valida"); setV(iniziale); return; }
+    setBusy(true);
+    try { const r = await magModifica(p.id, { scorta_minima: n }); toast.success(`${p.descrizione}: scorta minima ${n || "nessuna"}`); onSalvato(r); }
+    catch (e) { toastErrore(e); setV(iniziale); } finally { setBusy(false); }
+  };
+  return <input type="number" min={0} step={1} inputMode="numeric" aria-label="Scorta minima" title="Scorta minima (0 = nessuna soglia): si salva uscendo dal campo"
+    className="w-14 rounded border bg-background px-1 py-0.5 text-right tabular-nums" value={v} disabled={busy}
+    onChange={(e) => setV(e.target.value)} onBlur={salva} onClick={(e) => e.stopPropagation()}
+    onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { setV(iniziale); } }} />;
+}
 const nomeCat = (c: string) => (c === MAG_SENZA_CATEGORIA ? "Senza categoria" : c);
 const num = (v: number) => new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 }).format(v || 0);
 const data = (s?: string | null) => (s ? new Date(s).toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit", year: "2-digit" }) : "—");
@@ -391,8 +414,13 @@ function Magazzino() {
                         <div className="text-xs text-muted-foreground">{[p.codice, p.barcode && p.barcode !== p.codice ? p.barcode : null, p.marca].filter(Boolean).join(" · ")}</div>
                         <div className="text-xs text-muted-foreground md:hidden">{[p.categoria, p.sottocategoria].filter(Boolean).join(" › ")}</div></td>
                       <td className="hidden p-2 text-xs md:table-cell"><div>{p.categoria || <span className="text-amber-600">—</span>}</div><div className="text-muted-foreground">{p.sottocategoria}</div></td>
-                      <td className={`p-2 text-right font-semibold tabular-nums ${colore}`} title={merce ? undefined : "Voce di servizio: la giacenza non conta"}>{merce ? num(g) : "—"}</td>
-                      <td className="hidden p-2 text-right tabular-nums text-muted-foreground xl:table-cell">{Number(p.scorta_minima) ? num(Number(p.scorta_minima)) : "—"}</td>
+                      <td className={`p-2 text-right font-semibold tabular-nums ${colore}`} title={merce ? undefined : "Voce di servizio: la giacenza non conta"}>{merce ? num(g) : "—"}
+                        {/* 29/11/2026 (Christian): in «Da riordinare» giacenza e soglia affiancate («2 / 3») */}
+                        {merce && filtri.giacenza === "da_riordinare" && <span className="font-normal text-muted-foreground" title="giacenza / scorta minima"> / {Number(p.scorta_minima) ? num(Number(p.scorta_minima)) : "—"}</span>}</td>
+                      <td className="hidden p-2 text-right tabular-nums text-muted-foreground xl:table-cell" onClick={(e) => { if (puoModificare && merce) e.stopPropagation(); }}>
+                        {puoModificare && merce
+                          ? <CampoScorta key={`${p.id}-${Number(p.scorta_minima) || 0}`} p={p} onSalvato={(r) => setRighe((rr) => rr.map((x) => (x.id === p.id ? { ...x, ...r } : x)))} />
+                          : Number(p.scorta_minima) ? num(Number(p.scorta_minima)) : "—"}</td>
                       <td className="hidden p-2 text-right tabular-nums sm:table-cell">{eur(Number(p.prezzo))}</td>
                       <td className="hidden p-2 text-right tabular-nums md:table-cell">{merce && g > 0 ? eur(Number(p.valore_vendita ?? g * Number(p.prezzo))) : "—"}</td>
                       <td className="hidden p-2 text-right text-xs tabular-nums text-muted-foreground lg:table-cell">{data(p.ultimo_movimento_at)}</td>
@@ -636,7 +664,12 @@ function Scheda({ p, nuovo, setNuovo, onClose, onSalvaNuovo, onCambiato, campo, 
     if (!p || busy) return;
     if (!mov.quantita && mov.tipo !== "inventario") { toast.error("Scrivi la quantità"); return; }
     setBusy("mov");
-    try { const r = await magMovimento(p.id, mov); toast.success(`Giacenza: ${r.giacenza}`); onCambiato(p); } catch (e) { toastErrore(e); } finally { setBusy(""); }
+    try {
+      const r = await magMovimento(p.id, mov); toast.success(`Giacenza: ${r.giacenza}`);
+      // 29/11/2026 (Christian): anche lo scarico/rettifica a mano avvisa quando si attraversa la scorta minima
+      ((r.avvisi_scorta || []) as { testo: string }[]).forEach((a) => toast.warning(`📦 ${a.testo}`, { duration: 12000 }));
+      onCambiato(p);
+    } catch (e) { toastErrore(e); } finally { setBusy(""); }
   }
 
   return (

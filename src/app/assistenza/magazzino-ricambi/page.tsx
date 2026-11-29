@@ -33,6 +33,7 @@ interface Riga {
   data_riparazione: string | null; scadenza: string | null;
   condizioni: string | null; seriale: string | null; costo?: number | null; note: string | null; attivo: boolean;
   inventario_il: string | null; inventario_da: string | null; updated_at: string;
+  scorta_minima?: number; sotto_scorta?: boolean;   // 29/11/2026: sottoscorta (migr. 225), 0 = nessuna soglia
 }
 interface Movimento {
   id: number; tipo: string; campo: string | null; delta: number | null; qta_prima: number | null; qta_dopo: number | null;
@@ -105,6 +106,33 @@ function Finestra({ titolo, onChiudi, children }: { titolo: string; onChiudi: ()
   );
 }
 
+/** 29/11/2026 (Christian: «il magazzino va sottoscorta secondo quello che vogliamo indicare»): avvisi tornati dal movimento
+ *  quando il totale nuovi + usati attraversa la scorta minima (o arriva a zero) — partono anche su Telegram dal backend. */
+function mostraAvvisiScorta(x: { avvisi_scorta?: { testo: string }[] } | null | undefined) {
+  (x?.avvisi_scorta || []).forEach((a) => toast.warning(`📦 ${a.testo}`, { duration: 12000 }));
+}
+
+/** 29/11/2026: scorta minima modificabile in tabella, si salva uscendo dal campo (PATCH esistente). Le soglie le decide il titolare. */
+function CampoScorta({ r, onSalvato }: { r: Riga; onSalvato: (x: Riga) => void }) {
+  const iniziale = String(r.scorta_minima || 0);
+  const [v, setV] = useState(iniziale);
+  const [busy, setBusy] = useState(false);
+  // il campo si riallinea al valore salvato con la key (id + soglia) data da chi lo usa
+  const salva = async () => {
+    const n = Number(v || 0);
+    if (String(n) === iniziale) { setV(iniziale); return; }
+    if (!Number.isInteger(n) || n < 0) { toast.error("Scorta minima: numero intero, 0 = nessuna"); setV(iniziale); return; }
+    setBusy(true);
+    try {
+      const x = await fetchAPI(`/api/ricambi-apple/${r.id}`, { method: "PATCH", body: JSON.stringify({ scorta_minima: n }) });
+      toast.success(`Scorta minima ${n || "nessuna"}`); onSalvato(x.riga);
+    } catch (e) { toast.error(String((e as Error)?.message || e)); setV(iniziale); } finally { setBusy(false); }
+  };
+  return <input type="number" min={0} step={1} inputMode="numeric" aria-label="Scorta minima" title="Scorta minima (0 = nessuna soglia): si salva uscendo dal campo"
+    className={`${inp} w-14 text-right`} value={v} disabled={busy} onChange={(e) => setV(e.target.value)} onBlur={salva}
+    onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setV(iniziale); }} />;
+}
+
 function Conta({ r, onFatto, onChiudi }: { r: Riga; onFatto: () => void; onChiudi: () => void }) {
   const [nuovi, setNuovi] = useState(String(r.qta_nuovo));
   const [usati, setUsati] = useState(String(r.qta_usato));
@@ -116,9 +144,9 @@ function Conta({ r, onFatto, onChiudi }: { r: Riga; onFatto: () => void; onChiud
     if (![n, u].every((x) => Number.isInteger(x) && x >= 0)) { toast.error("Scrivi numeri interi"); return; }
     setSalvo(true);
     try {
-      await fetchAPI(`/api/ricambi-apple/${r.id}/movimento`, { method: "POST", body: JSON.stringify({ tipo: "inventario", campo: "nuovo", quantita: n, nota: "conta in magazzino" }) });
+      mostraAvvisiScorta(await fetchAPI(`/api/ricambi-apple/${r.id}/movimento`, { method: "POST", body: JSON.stringify({ tipo: "inventario", campo: "nuovo", quantita: n, nota: "conta in magazzino" }) }));
       if (u !== r.qta_usato) {
-        await fetchAPI(`/api/ricambi-apple/${r.id}/movimento`, { method: "POST", body: JSON.stringify({ tipo: "inventario", campo: "usato", quantita: u, nota: "conta in magazzino" }) });
+        mostraAvvisiScorta(await fetchAPI(`/api/ricambi-apple/${r.id}/movimento`, { method: "POST", body: JSON.stringify({ tipo: "inventario", campo: "usato", quantita: u, nota: "conta in magazzino" }) }));
       }
       toast.success(n === r.qta_nuovo && u === r.qta_usato ? "Quantità confermata" : "Quantità corretta e confermata");
       onFatto();
@@ -163,7 +191,7 @@ function Movimenta({ r, tipo, onFatto, onChiudi }: { r: Riga; tipo: "carico" | "
       if (tipo === "carico" && (pos.posizione !== (r.posizione || "") || pos.scaffale !== (r.scaffale || "") || pos.confezione !== (r.confezione || ""))) {
         await fetchAPI(`/api/ricambi-apple/${r.id}`, { method: "PATCH", body: JSON.stringify(pos) });
       }
-      await fetchAPI(`/api/ricambi-apple/${r.id}/movimento`, { method: "POST", body: JSON.stringify({ tipo, campo, quantita: n, nota: nota || null }) });
+      mostraAvvisiScorta(await fetchAPI(`/api/ricambi-apple/${r.id}/movimento`, { method: "POST", body: JSON.stringify({ tipo, campo, quantita: n, nota: nota || null }) }));
       toast.success(tipo === "carico" ? `Aggiunti ${n}` : `Tolti ${n}`); onFatto();
     } catch (e) { toast.error(String((e as Error)?.message || e)); } finally { setSalvo(false); }
   };
@@ -323,6 +351,7 @@ export default function MagazzinoRicambi() {
   const [anno, setAnno] = useState("");
   const [filtroStato, setFiltroStato] = useState("");
   const [eliminati, setEliminati] = useState(false);
+  const [soloSotto, setSoloSotto] = useState(false);   // 29/11/2026: filtro «Sotto scorta»
   const [carico, setCarico] = useState(true);
   const [evid, setEvid] = useState<number | null>(null);
   const [scan, setScan] = useState("");
@@ -361,12 +390,13 @@ export default function MagazzinoRicambi() {
     const perAnno = anno ? perSezione.filter((r) => String(r.anno || "").trim() === anno) : perSezione;
     const fs = FILTRI_STATO.find((x) => x.k === filtroStato);
     const perStato = fs ? perAnno.filter((r) => fs.stati.includes(r.stato || null)) : perAnno;
-    const perModello = modello ? perStato.filter((r) => (r.modelli || "").trim() === modello) : perStato;
+    const perModello0 = modello ? perStato.filter((r) => (r.modelli || "").trim() === modello) : perStato;
+    const perModello = soloSotto ? perModello0.filter((r) => r.sotto_scorta) : perModello0;
     if (!t.length) return perModello;
     // 24/10/2026: italiano e inglese («dissipatore» = «Heat Sink»), senza badare a spazi e trattini
     return perModello.filter((r) => corrisponde(
       [r.codice, r.codice_ricambio, r.mpn, r.descrizione, r.modelli, r.posizione, r.scaffale, r.seriale, r.note, r.stato, r.etichetta, r.colore, r.grado, r.condizioni, r.codici_alt].join(" "), q));
-  }, [righe, q, modello, tipo, sezione, anno, filtroStato]);
+  }, [righe, q, modello, tipo, sezione, anno, filtroStato, soloSotto]);
   const modelliTipo = useMemo(() => [...new Set(righe.map((r) => (r.modelli || "").trim()).filter(Boolean))]
     .sort((a, b) => a.localeCompare(b, "it", { numeric: true })), [righe]);
   // anni presenti nella sezione scelta (o in tutte), per guardarle tutte insieme
@@ -512,6 +542,8 @@ export default function MagazzinoRicambi() {
           </select>
         )}
         <label className="text-sm flex items-center gap-2"><input type="checkbox" checked={eliminati} onChange={(e) => setEliminati(e.target.checked)} /> Eliminati</label>
+        {!gar && <label className="text-sm flex items-center gap-2" title="Ricambi con scorta minima impostata e pezzi (nuovi + usati) uguali o sotto la soglia">
+          <input type="checkbox" checked={soloSotto} onChange={(e) => setSoloSotto(e.target.checked)} /> Sotto scorta ({righe.filter((r) => r.sotto_scorta).length})</label>}
         <button type="button" onClick={() => setMod({ r: null })} className="px-3 py-1.5 rounded bg-green-600 text-white text-sm inline-flex items-center gap-1">
           <Plus className="h-4 w-4" /> Aggiungi
         </button>
@@ -568,7 +600,7 @@ export default function MagazzinoRicambi() {
                 <th className="p-2">{tipo === "ricambio" ? "Codice pacco / ricambio" : "Codice"}</th><th className="p-2">Descrizione / modelli</th>
                 {pezzi && <th className="p-2">Stato</th>}
                 {gar ? <><th className="p-2">Riparato il</th><th className="p-2">Scadenza</th></>
-                  : <><th className="p-2 text-right">Nuovi</th><th className="p-2 text-right">Usati</th></>}
+                  : <><th className="p-2 text-right">Nuovi</th><th className="p-2 text-right">Usati</th><th className="p-2 text-right" title="0 = nessuna soglia">Scorta min.</th></>}
                 <th className="p-2">Dove</th>{titolare && <th className="p-2 text-right">Costo</th>}
                 <th className="p-2">Ultima conta</th><th className="p-2" />
               </tr>
@@ -607,6 +639,8 @@ export default function MagazzinoRicambi() {
                   </> : <>
                     <td data-label="Nuovi" className={`p-2 text-right text-base font-semibold ${r.qta_nuovo === 0 ? "text-gray-400" : ""}`}>{r.qta_nuovo}</td>
                     <td data-label="Usati" className={`p-2 text-right ${r.qta_usato === 0 ? "text-gray-400" : ""}`}>{r.qta_usato}</td>
+                    <td data-label="Scorta min." className={`p-2 text-right ${r.sotto_scorta ? "text-red-600 font-semibold" : ""}`}>
+                      {r.attivo ? <CampoScorta key={`${r.id}-${r.scorta_minima || 0}`} r={r} onSalvato={(x) => setRighe((rr) => rr.map((y) => (y.id === r.id ? { ...y, ...x } : y)))} /> : (r.scorta_minima || "—")}</td>
                   </>}
                   <td data-label="Dove" className="p-2 whitespace-nowrap">{r.posizione ? <span className="font-semibold">{r.posizione}</span> : null}
                     {r.scaffale ? <div className="text-xs">{r.scaffale}</div> : null}{r.confezione ? <div className="text-xs text-gray-500">{r.confezione.toLowerCase()}</div> : null}</td>

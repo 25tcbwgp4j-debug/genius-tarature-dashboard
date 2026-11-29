@@ -57,6 +57,19 @@ function Anteprima({ s, corpo }: { s: Scheda; corpo: Record<string, unknown> }) 
 
 /** 15/11/2026 (piano 5.4): esito.pronto_non_comunicato — la scheda è PRONTO ma il cliente non ha ricevuto nulla */
 export const MSG_PRONTO_NON_COMUNICATO = "Il PRONTO non è arrivato al cliente (né mail né WhatsApp): avvisalo per iscritto";
+/** 29/11/2026 (Christian): dopo un invio TUTTO a posto la finestra «Fatto · Mail… · WhatsApp…» si chiude da sola (resta il
+ *  toast verde): era un clic in più. Tutto a posto = ogni canale chiesto è partito (mail «inviata…», WhatsApp «in coda»/
+ *  «inviato…») o è stato tolto apposta (canale non chiesto = nessuna voce; «il cliente non vuole WhatsApp» in anagrafica),
+ *  oppure l'invio è PROGRAMMATO. Errori, BLOCCATI, «saltata: la scheda non ha email», «manca un cellulare», «da mandare a
+ *  mano», PRONTO non comunicato → la finestra resta aperta e mostra cosa non è partito. */
+export function esitoTuttoOk(e: Esito): boolean {
+  if (e.pronto_non_comunicato) return false;
+  if (e.programmato) return true;
+  const mailOk = !e.mail || e.mail.startsWith("inviata");
+  const waOk = !e.whatsapp || e.whatsapp.startsWith("in coda") || e.whatsapp.startsWith("inviato") || e.whatsapp.startsWith("non inviato: il cliente non vuole WhatsApp");
+  const tgOk = !e.telegram || e.telegram.startsWith("in coda") || e.telegram.startsWith("inviato");
+  return mailOk && waOk && tgOk;
+}
 function EsitoInvio({ e }: { e: Esito }) {
   return (
     <div className="space-y-2">
@@ -161,7 +174,8 @@ export function DialogoInvio({ s, tipo, onClose, onInvia, admin = false }: { s: 
     try {
       const r = await onInvia({ invia_mail: mail, invia_wa: wa, nota, ...(programma ? { programma_il: programma } : {}),
         ...(forza ? { forza_testi: true, motivo_testi: motivoTesti.trim() } : {}) });
-      if (r) { setFatto(r); setProblemi(null); }
+      // 29/11/2026 (Christian): tutto partito → si chiude da sola (resta il toast); altrimenti resta aperta con cosa non è partito
+      if (r) { if (esitoTuttoOk(r)) { onClose(); return; } setFatto(r); setProblemi(null); }
     } catch (e) {
       if (codiceErrore(e) === "preventivo_testi") {
         const p = dettaglioErrore(e).problemi;
@@ -361,7 +375,9 @@ export function DialogoPronto({ s, lavorazione, totale, onClose, onInvia, paypal
         ...(confLav ? { conferma_lavorazione: true } : {}), ...(confDiv ? { divergenza_confermata: true } : {}),
         ...(sopraPreventivo && confImp ? { conferma_importo: true } : {}),
         ...(forza && duri.length ? { forza: true, forza_motivo: motivo.trim() } : {}) });
-      if (r) setFatto(r);
+      // 29/11/2026 (Christian): tutto partito → si chiude da sola (resta il toast). Resta aperta se qualcosa non è partito
+      // o se c'è da stampare il foglio di riconsegna OpenCore (il pulsante sta nella finestra dell'esito)
+      if (r) { if (esitoTuttoOk(r) && !onStampaRiconsegna) { onClose(); return; } setFatto(r); }
     } finally { setBusy(false); }
   }
   return (
@@ -452,29 +468,49 @@ export function DialogoPronto({ s, lavorazione, totale, onClose, onInvia, paypal
 }
 
 // ---------------------------------------------------------------------------
-export function DialogoPagato({ s, onClose, onPagato }: { s: Scheda; onClose: () => void; onPagato: (b: Record<string, unknown>, headers?: Record<string, string>) => Promise<boolean> }) {
+export function DialogoPagato({ s, onClose, onPagato, onCassa, admin = false }: { s: Scheda; onClose: () => void; onPagato: (b: Record<string, unknown>, headers?: Record<string, string>) => Promise<boolean>; onCassa?: () => void; admin?: boolean }) {
   // 15/11/2026 (piano 5.5): Idempotency-Key generata all'apertura del dialogo e riusata se si ripreme PAGATO
   const { chiave } = useChiaveIncasso();
-  const [modo, setModo] = useState(s.pagamento_modo || "contanti");
+  // 29/11/2026 (Christian, blocco 5 A2): il modo è OBBLIGATORIO (niente più «n.d.») e contanti/POS si incassano dalla
+  // cassa (scontrino o fattura registrano il pagamento); qui solo il titolare può forzarli, con il motivo scritto
+  const [modo, setModo] = useState(["contanti", "pos", "bonifico", "paypal"].includes(String(s.pagamento_modo || "")) ? String(s.pagamento_modo) : "");
   const [imp, setImp] = useState(String(s.saldo || ""));
   const [data, setData] = useState(new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }));
   const [nota, setNota] = useState("");
   const [busy, setBusy] = useState(false);
+  const [forzaMotivo, setForzaMotivo] = useState("");
+  const [dallaCassa, setDallaCassa] = useState<string | null>(null);
+  const daCassa = modo === "contanti" || modo === "pos";
+  async function vai(forza = false) {
+    if (!modo) { toast.error("Scegli come è stato pagato: contanti, POS, bonifico o PayPal"); return; }
+    setBusy(true);
+    try {
+      const corpo: Record<string, unknown> = { pagamento_modo: modo, importo: imp, data, nota, ...(forza ? { forza: true, forza_motivo: forzaMotivo.trim() } : {}) };
+      if (await onPagato(corpo, headerIdempotenza(chiave, `${modo}-${Math.round(Number(imp || 0) * 100)}${forza ? "-forza" : ""}`))) onClose();
+    } catch (e) {
+      if (codiceErrore(e) === "pagamento_dalla_cassa") setDallaCassa((e as Error).message);
+      else toastErrore(e);
+    } finally { setBusy(false); }
+  }
   return (
     <Modale titolo={`Pagamento ricevuto — scheda ${s.sigla}`} onClose={onClose}
       piedi={<><Button variant="outline" onClick={onClose}>Annulla</Button>
-        <Button disabled={busy} onClick={async () => { setBusy(true); try { if (await onPagato({ pagamento_modo: modo, importo: imp, data, nota }, headerIdempotenza(chiave, `${modo}-${Math.round(Number(imp || 0) * 100)}`))) onClose(); } finally { setBusy(false); } }}>
-          {busy && <Loader2 className="animate-spin" />}PAGATO</Button></>}>
+        {daCassa
+          ? <Button disabled={!onCassa} onClick={() => onCassa?.()} data-testid="vai-alla-cassa">Vai alla cassa</Button>
+          : <Button disabled={busy || !modo} onClick={() => vai()}>{busy && <Loader2 className="animate-spin" />}PAGATO</Button>}</>}>
       <div className="space-y-3">
-        <Scelta valore={modo} opzioni={[["contanti", "Contanti"], ["pos", "POS"], ["bonifico", "Bonifico"], ["paypal", "PayPal"]]} onChange={setModo} />
+        <Campo label="Come è stato pagato *"><Scelta valore={modo} opzioni={[["contanti", "Contanti"], ["pos", "POS"], ["bonifico", "Bonifico"], ["paypal", "PayPal"]]} onChange={(x) => { setModo(x); setDallaCassa(null); }} /></Campo>
         <div className="flex flex-wrap gap-3">
           <Campo label="Importo €"><input className={`${campo} w-40 text-right`} inputMode="decimal" value={imp} onChange={(e) => setImp(e.target.value.replace(",", "."))} /></Campo>
           <Campo label="Data del pagamento"><input type="date" className={`${campo} w-44`} value={data} onChange={(e) => setData(e.target.value)} /></Campo>
         </div>
         <Campo label="Riferimento (facoltativo)"><input className={campo} value={nota} placeholder="es. bonifico di …, transazione PayPal …" onChange={(e) => setNota(e.target.value)} /></Campo>
-        {(modo === "contanti" || modo === "pos") && <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-100">Contanti e POS: fai lo <b>Scontrino</b> dalla scheda (segna da solo il pagamento). Usa «Pagato» solo se lo scontrino è già stato fatto a parte.</p>}
-        {modo === "bonifico" && <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-100">Bonifico: meglio abbinarlo da <b>Bonifici</b> (arrivato sul conto SumUp): si fa da sola la fattura pagata e la scheda risulta pagata. Spedisci solo ad accredito avvenuto.</p>}
-        <p className="text-xs text-muted-foreground">Segna che il pagamento è arrivato, con modalità, importo e data. Il documento fiscale si fa con Scontrino o Fattura.</p>
+        {daCassa && <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-100" data-testid="pagato-dalla-cassa">
+          {dallaCassa || "Per contanti e POS si emette lo scontrino (o la fattura) dalla cassa: il pagamento si registra da lì."} Premi <b>Vai alla cassa</b>.</p>}
+        {daCassa && admin && <ForzaturaTitolare admin perche="Solo se l'incasso è già stato battuto a parte (es. scontrino fatto a mano): segna pagato senza documento"
+          motivo={forzaMotivo} setMotivo={setForzaMotivo} busy={busy} onProcedi={() => vai(true)} segnaposto="es. scontrino battuto a mano sul registratore il 28/11 alle 17:40" />}
+        {modo === "bonifico" && <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-100">Bonifico: meglio abbinarlo da <b>Bonifici</b> (arrivato sul conto SumUp): si fa da sola la fattura pagata e la scheda risulta pagata. Se lo segni qui, finisce anche nel registro pagamenti: non abbinarlo una seconda volta. Spedisci solo ad accredito avvenuto.</p>}
+        <p className="text-xs text-muted-foreground">Bonifico e PayPal: segna il pagamento con importo e data e lo scrive nel registro pagamenti della scheda. Il documento fiscale si fa con Scontrino o Fattura.</p>
       </div>
     </Modale>
   );

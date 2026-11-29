@@ -50,16 +50,30 @@ export function VociPreventivo({ idScheda, modelloScheda, attuale, chiave, accet
   const inCombo = useMemo(() => new Set(combo.flatMap((c) => [c.fissa?.id, c.uno?.id, c.due?.id, c.tre?.id]).filter(Boolean) as string[]), [combo]);
   const sciolte = (prop?.voci || []).filter((v) => !inCombo.has(v.id));
   const mostraModello = prop && prop.fonte !== "modello";
+  // 29/11/2026 (Christian): modello non certo (manca anno o seriale, il prodotto vale per più modelli) → avviso giallo e
+  // selettore del modello evidenziato finché non se ne sceglie uno a mano. Non blocca l'inserimento.
+  const incerto = !!prop?.modello_incerto && !f.modello && !f.q;
 
   return (
     <div className="rounded-lg border bg-muted/30 p-3" data-testid="voci-preventivo">
       <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
         <b>Voci di preventivo</b>
-        {prop && <span className="text-xs text-muted-foreground">{FONTE[prop.fonte] || "nessuna voce"}{prop.fonte === "modello" && (prop.modello_nome || modelloScheda) ? <> · <b>{prop.modello_nome || modelloScheda}</b>{prop.modello_come === "prodotto_anno" ? " (riconosciuto da prodotto e anno)" : ""}</> : null}</span>}
+        {prop && <span className="text-xs text-muted-foreground">{FONTE[prop.fonte] || "nessuna voce"}{prop.fonte === "modello" && (prop.modello_nome || modelloScheda) ? <> · <b>{prop.modello_nome || modelloScheda}</b>{prop.modello_incerto ? " (dedotto dal solo prodotto: NON certo)" : prop.modello_come === "prodotto_anno" ? " (riconosciuto da prodotto e anno)" : ""}</> : null}</span>}
         {accettato && <Pill tono="ambra">vanno nel {bloccoAggiuntivo ? "preventivo aggiuntivo" : "preventivo"}</Pill>}
         {carico && <Loader2 className="size-4 animate-spin" />}
       </div>
 
+      {incerto && (
+        <div role="alert" data-testid="modello-incerto" className="mb-2 rounded-md border-2 border-amber-400 bg-amber-50 px-2.5 py-2 text-sm font-semibold text-amber-950 dark:bg-amber-950/30 dark:text-amber-100">
+          ⚠️ Modello non certo: manca l'anno o il seriale. Scegli il modello giusto prima di inserire i prezzi.
+          {!!prop?.modelli_candidati?.length && (
+            <div className="mt-1 flex flex-wrap items-center gap-1 text-xs font-normal">Possibili:
+              {prop.modelli_candidati.slice(0, 8).map((m) => <button key={m.chiave} type="button" className="rounded-full border border-amber-400 bg-background px-2 py-0.5 font-medium"
+                onClick={() => setF({ ...VUOTI, modello: m.chiave })}>{m.nome}</button>)}
+            </div>
+          )}
+        </div>
+      )}
       {/* ricerca e filtri rapidi */}
       <div className="flex flex-wrap items-center gap-1.5">
         <div className="relative min-w-[220px] flex-1">
@@ -68,7 +82,7 @@ export function VociPreventivo({ idScheda, modelloScheda, attuale, chiave, accet
             onChange={(e) => setQDigitata(e.target.value)} aria-label="Cerca voci di preventivo" />
         </div>
         {!!prop?.filtri?.modelli?.length && (
-          <select className={cn(campo, "w-auto max-w-[260px]")} value={f.modello} aria-label="Modello"
+          <select className={cn(campo, "w-auto max-w-[260px]", incerto && "border-2 border-amber-500 ring-2 ring-amber-300")} value={f.modello} aria-label="Modello"
             onChange={(e) => setF((x) => ({ ...x, modello: e.target.value, q: "", pollici: "", anno: "" }))}>
             <option value="">{prop.modello_nome ? `Modello della scheda: ${prop.modello_nome}` : "Modello: quello della scheda"}</option>
             {prop.filtri.modelli.map((m) => <option key={m.chiave} value={m.chiave}>{m.nome} ({m.voci})</option>)}

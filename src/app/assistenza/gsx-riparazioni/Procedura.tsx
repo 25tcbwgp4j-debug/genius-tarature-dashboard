@@ -57,6 +57,7 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
   const [scelte, setScelte] = useState<{ codice: string; nome: string }[]>([]);
   const [compSel, setCompSel] = useState("");
   const [rapide, setRapide] = useState<Scorciatoia[]>([]);
+  const [altreRapide, setAltreRapide] = useState(false);
   const avviata = useRef(false);
   const set = (k: Partial<Pratica>) => setP((x) => ({ ...x, ...k }));
   const setCli = (k: Partial<Pratica["cliente"]>) => setP((x) => ({ ...x, cliente: { ...x.cliente, ...k } }));
@@ -100,6 +101,8 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
     setBusy("scorciatoia");
     try {
       const x = await ripProposta({ amb, s: p.seriale, scorciatoia: chiave, variante });
+      // 29/11/2026 (Christian, Blocco 3): Apple non offre la parte (es. trasferimento dati) → si dice e non si propone altro
+      if (x.avviso_blocca) { toast.error(x.avviso || "Apple non offre il ricambio per questo seriale: apri la riparazione a mano"); return; }
       if (!x.componente || !x.difetto) { toast.error("Apple non ha il componente/difetto atteso per questo modello: scegli a mano nel passo 2"); return; }
       const d = { componentCode: x.componente.codice, componentDescription: x.componente.nome, issueCode: x.difetto.codice, issueDescription: x.difetto.nome, reproducibility: "A" };
       setScelte(x.scegli_difetto ? x.difetti_componente : []);
@@ -110,6 +113,7 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
         nota_cliente: y.nota_cliente || x.nota_cliente || TESTI[chiave]?.[0] || "", nota_tecnico: y.nota_tecnico || x.nota_tecnico || TESTI[chiave]?.[1] || "" }));
       if (x.ricambio) setRicambi((r) => [x.ricambio!, ...x.alternative, ...r.filter((z) => z.codice !== x.ricambio!.codice)]);
       setIdon(null); setDomande(null); setRiep(null);
+      if (x.avviso) toast.warning(x.avviso);
       toast.success(`${x.titolo}: ${x.difetto.nome}${x.ricambio ? ` · ricambio ${x.ricambio.codice}` : " · nessun ricambio trovato: sceglilo al passo 4"}${x.opzione_prezzo === "BAT" ? " · prezzo solo batteria" : ""}${x.copertura ? ` · copertura ${x.copertura}` : ""}`);
       setPasso(1);   // 23/11/2026 (Christian, 63460): si apre sempre la DIAGNOSTICA, così si vede subito cliente + tecnico compilati
     } catch (e) { toastErrore(e); } finally { setBusy(""); }
@@ -222,13 +226,24 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
           {rapide.length > 0 && (
             <div className="rounded-lg border bg-muted/30 p-2" data-testid="riparazioni-rapide">
               <div className="mb-1 text-xs font-semibold">Tipo di riparazione — precompila difetto, ricambio e prezzo con i codici letti da Apple (poi si può cambiare tutto a mano)</div>
+              {/* 29/11/2026 (Christian, Blocco 3): prima le «opzioni base principali» della famiglia, poi le altre (richiudibili) */}
               <div className="flex flex-wrap gap-1.5">
-                {rapide.map((r) => (
+                {rapide.filter((r) => r.principale).map((r) => (
                   <span key={r.chiave} className="flex gap-0.5">
-                    <Button size="sm" variant="outline" disabled={!!busy} onClick={() => applica(r.chiave)}>{r.titolo}</Button>
+                    <Button size="sm" disabled={!!busy} onClick={() => applica(r.chiave)}>{r.titolo}</Button>
                     {r.variante && <Button size="sm" variant="outline" disabled={!!busy} onClick={() => applica(r.chiave, r.variante!)} title="Singola incrinatura sottile">1 crepa</Button>}
                   </span>))}
+                {rapide.some((r) => r.principale) && rapide.some((r) => !r.principale) && (
+                  <Button size="sm" variant="ghost" onClick={() => setAltreRapide((v) => !v)}>{altreRapide ? "Nascondi altre riparazioni" : `Altre riparazioni Apple (${rapide.filter((r) => !r.principale).length})`}</Button>)}
               </div>
+              {(altreRapide || !rapide.some((r) => r.principale)) && (
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {rapide.filter((r) => !r.principale).map((r) => (
+                    <span key={r.chiave} className="flex gap-0.5">
+                      <Button size="sm" variant="outline" disabled={!!busy} onClick={() => applica(r.chiave)}>{r.titolo}</Button>
+                      {r.variante && <Button size="sm" variant="outline" disabled={!!busy} onClick={() => applica(r.chiave, r.variante!)} title="Singola incrinatura sottile">1 crepa</Button>}
+                    </span>))}
+                </div>)}
             </div>)}
           {busy === "prodotto" && <p className="text-sm text-muted-foreground"><Loader2 className="inline size-4 animate-spin" /> Leggo il dispositivo da Apple…</p>}
           {prodotto && (

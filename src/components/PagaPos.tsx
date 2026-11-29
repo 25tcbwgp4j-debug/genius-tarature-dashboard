@@ -251,7 +251,9 @@ export function PagaPos({ importo, descrizione, rifTipo, rifId, disabled, onPaga
             <div className="space-y-1 text-center text-sm text-muted-foreground">
               {esito.carta && <div>Carta: <b>{esito.carta}</b></div>}
               {esito.codice && <div>Transazione SumUp: <b className="font-mono">{esito.codice}</b></div>}
-              <div>Il documento è stato registrato come pagato con POS.</div>
+              {/* 29/11/2026 (Christian, blocco 5 A3): qui lo scontrino/la fattura NON esiste ancora — il testo di prima
+                  («registrato come pagato») faceva credere il contrario */}
+              <div>Pagamento POS riuscito: ora completa il documento (scontrino o fattura). Il pagamento si registra quando il documento è emesso.</div>
             </div>
           )}
           {!esito?.ok && <div className="text-center text-sm">Il documento NON è stato emesso: riprova il pagamento o scegli un altro metodo.</div>}

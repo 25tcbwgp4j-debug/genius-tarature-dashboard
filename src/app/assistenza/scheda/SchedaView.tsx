@@ -1048,8 +1048,11 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
         onRichiedi={async (body) => !!(await azione("richiesta-acconto", body, `Richiesta di acconto di ${eur(body.importo)} inviata`))}
         onScontrino={async (imp) => { if (sporca && !(await salva(true))) return; router.push(`/cassa?${new URLSearchParams({ scheda: s.id, acconto: imp.toFixed(2) })}`); }}
         onIncassato={async () => { setDlg(null); await ricarica(); onCambiata(); }} />}
-      {dlg?.k === "pagato" && <DialogoPagato s={s} onClose={() => setDlg(null)} onPagato={async (body, h) => {
-        const ok = !!(await azione("pagamento", body, "Pagamento registrato", [], h));
+      {/* 29/11/2026 (blocco 5 A2): contanti/POS → 409 «pagamento_dalla_cassa» gestito dal dialogo (pulsante «Vai alla cassa») */}
+      {dlg?.k === "pagato" && <DialogoPagato s={s} admin={admin} onClose={() => setDlg(null)}
+        onCassa={async () => { if (sporca && !(await salva(true))) return; router.push(`/cassa?scheda=${s.id}`); }}
+        onPagato={async (body, h) => {
+        const ok = !!(await azione("pagamento", body, "Pagamento registrato", ["pagamento_dalla_cassa"], h));
         if (ok) schedaPagata(s.id);   // 18/11/2026 (Christian, 63320/63200): il pop-up globale si ricarica subito (forzato)
         return ok;
       }} />}
