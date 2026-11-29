@@ -601,7 +601,7 @@ export default function MagazzinoRicambi() {
                 {pezzi && <th className="p-2">Stato</th>}
                 {gar ? <><th className="p-2">Riparato il</th><th className="p-2">Scadenza</th></>
                   : <><th className="p-2 text-right">Nuovi</th><th className="p-2 text-right">Usati</th><th className="p-2 text-right" title="0 = nessuna soglia">Scorta min.</th></>}
-                <th className="p-2">Dove</th>{titolare && <th className="p-2 text-right" title="Prezzo d'acquisto Genius letto dal GSX, IVA esclusa (solo titolare)">Costo GSX</th>}
+                <th className="p-2">Dove</th>{titolare && <th className="p-2 text-right" title={tipo === "ricambio" ? "Prezzo d'acquisto Genius letto dal GSX, IVA esclusa (solo titolare)" : ""}>{tipo === "ricambio" ? "Costo GSX" : "Costo"}</th>}
                 <th className="p-2">Ultima conta</th><th className="p-2" />
               </tr>
             </thead>
