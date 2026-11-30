@@ -93,6 +93,8 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
       setProdotto(pr); setComponenti(co.componenti);
       // 30/11/2026 (Christian, G713116840): se Apple offre la tutela consumatori il campo è obbligatorio → predefinito «No»
       if (tutelaAmmessa(pr).includes("OPT_OUT")) setP((x) => ({ ...x, consumer_law: x.consumer_law || "OPT_OUT" }));
+      // 30/11/2026 sera (Christian): fuori garanzia le parti già proposte in verde passano a giallo «prezzo di assistenza»
+      setP((x) => ({ ...x, parti: x.parti.map((pt) => pt.coverageOption ? { ...pt, coverageOption: coperturaPerGaranzia(pt.coverageOption, pr) } : pt) }));
       ripScorciatoie(famiglia || "", `${pr.famiglia || ""} ${pr.descrizione || ""}`).then((x) => setRapide(x.scorciatoie)).catch(() => {});
     } catch (e) { toastErrore(e); } finally { setBusy(""); }
   }, [amb]);
@@ -110,7 +112,7 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
       setScelte(x.scegli_difetto ? x.difetti_componente : []);
       setP((y) => ({ ...y, tipo: "CIN", difetti: [{ ...d, type: "CUST" }, { ...d, type: "TECH" }],
         parti: x.ricambio ? [{ number: x.ricambio.codice, descrizione: x.ricambio.descrizione, prezzo: x.ricambio.prezzo_sostituzione,
-          serializzato: x.ricambio.serializzato, ...(x.copertura ? { coverageOption: x.copertura } : {}),
+          serializzato: x.ricambio.serializzato, ...(x.copertura ? { coverageOption: coperturaPerGaranzia(x.copertura, prodotto) } : {}),
           ...(x.opzione_prezzo ? { pricingOption: x.opzione_prezzo } : {}) }] : [],
         nota_cliente: y.nota_cliente || x.nota_cliente || TESTI[chiave]?.[0] || "", nota_tecnico: y.nota_tecnico || x.nota_tecnico || TESTI[chiave]?.[1] || "" }));
       if (x.ricambio) setRicambi((r) => [x.ricambio!, ...x.alternative, ...r.filter((z) => z.codice !== x.ricambio!.codice)]);
@@ -422,8 +424,7 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
                 </select>)}
               <Button size="icon" variant="ghost" onClick={() => set({ parti: p.parti.filter((_, j) => j !== i) })}><Trash2 /></Button>
             </div>))}
-          <p className="text-[11px] text-muted-foreground">Copertura obbligatoria per ogni parte. <b>Garanzia</b> = guasto senza danno (VMI verde): se il dispositivo è in garanzia Apple non addebita, se è fuori garanzia si paga al prezzo di assistenza (es. batteria consumata).
-            <b> A pagamento con danno</b> = VMI giallo (display rotto, vetro). <b>AppleCare+</b> solo se attivo e con danno. Garanzia del dispositivo: <b>{prodotto?.garanzia || "—"}</b>.</p>
+          <p className="text-[11px] text-muted-foreground">Copertura obbligatoria per ogni parte: <b>Garanzia</b> = verde «Nessun danno» · <b>A pagamento</b> = giallo «Prezzo di assistenza» (proposto da solo se il dispositivo è fuori garanzia) · <b>AppleCare+</b> se attivo. Garanzia del dispositivo: <b>{prodotto?.garanzia || "—"}</b>.</p>
           <div className="max-h-72 overflow-auto rounded-lg border">
             <table className="w-full text-xs">
               <thead className="sticky top-0 bg-muted"><tr><th className="p-1 text-left">Codice</th><th className="p-1 text-left">Descrizione</th><th className="p-1">Tipo</th><th className="p-1 text-right">Sostituzione</th><th className="p-1 text-right">Stock</th><th /></tr></thead>
@@ -432,7 +433,7 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
                   <td className="p-1 font-mono">{r.codice}{r.consigliato ? " ⭐" : ""}</td><td className="p-1">{r.descrizione}</td><td className="p-1 text-center">{r.tipo}</td>
                   <td className="p-1 text-right">{euro(r.prezzo_sostituzione)}</td><td className="p-1 text-right">{euro(r.prezzo_stock)}</td>
                   <td className="p-1"><Button size="sm" variant="ghost" disabled={p.parti.some((x) => x.number === r.codice)}
-                    onClick={() => set({ parti: [...p.parti, { number: r.codice, descrizione: r.descrizione, prezzo: r.prezzo_sostituzione, serializzato: r.serializzato }] })}>Aggiungi</Button></td>
+                    onClick={() => set({ parti: [...p.parti, { number: r.codice, descrizione: r.descrizione, prezzo: r.prezzo_sostituzione, serializzato: r.serializzato, coverageOption: coperturaPerGaranzia("VMI_GREEN", prodotto) }] })}>Aggiungi</Button></td>
                 </tr>))}</tbody>
             </table>
           </div>
@@ -568,7 +569,14 @@ export function RiepilogoApple({ r, rid, amb, prezzi }: { r: Riepilogo; rid?: st
 }
 
 // 30/11/2026 (Christian): scelte rapide della copertura della parte (manuale GSX A.11)
-const SCELTE_COPERTURA: [string, string][] = [["VMI_GREEN", "Garanzia / senza danno"], ["VMI_YELLOW", "A pagamento (danno)"], ["APPLECARE_PLUS", "AppleCare+"]];
+// 30/11/2026 sera (Christian): GARANZIA = verde «Nessun danno» · A PAGAMENTO = giallo «Prezzo di assistenza» · AppleCare+
+const SCELTE_COPERTURA: [string, string][] = [["VMI_GREEN", "Garanzia · verde nessun danno"], ["VMI_YELLOW", "A pagamento · giallo prezzo di assistenza"], ["APPLECARE_PLUS", "AppleCare+"]];
+
+/** Dispositivo fuori garanzia (OO) → la parte proposta in verde diventa gialla «prezzo di assistenza» (regola di Christian). */
+function coperturaPerGaranzia(cop: string, pr: Prodotto | null): string {
+  const fuori = pr?.garanzia_codice === "OO" || /fuori garanzia|out of warranty/i.test(pr?.garanzia || "");
+  return cop === "VMI_GREEN" && fuori && !pr?.applecare ? "VMI_YELLOW" : cop;
+}
 const TUTELA: Record<string, string> = { OPT_OUT: "No", OPT_IN: "Sì", OPT_IN_FOR_REVIEW: "Sì, con verifica Apple", OPT_OUT_OF_REVIEW: "No, senza verifica",
   SVC: "Sì · riparazione", RPL: "Sì · sostituzione", RFD: "Sì · rimborso" };
 
