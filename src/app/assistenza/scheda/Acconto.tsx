@@ -46,6 +46,8 @@ export function DialogoAcconto({ s, operatore, inizio, onClose, onRichiedi, onSc
         piedi={<Button onClick={onIncassato}>Chiudi</Button>}>
         <div className="space-y-2 text-sm">
           <p>L&apos;incasso è registrato, ma la fattura d&apos;acconto non è partita allo SdI e resta in bozza.</p>
+          {/* 30/11/2026 (63565): l'acconto era stato rifatto con lo scontrino → contato due volte */}
+          <p className="font-semibold text-red-700">⛔ NON rifare l&apos;acconto con lo scontrino: è già contato nella scheda. Completa solo i dati della fattura.</p>
           <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-amber-900 dark:bg-amber-950/30 dark:text-amber-100">{bozza.errore}</p>
           <Link className="underline" href={`/fatturazione?id=${bozza.id}`}>Apri la fattura e completa i dati</Link>
         </div>
