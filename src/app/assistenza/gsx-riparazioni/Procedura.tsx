@@ -12,7 +12,7 @@ import { toastErrore } from "@/lib/errori";
 import { area, campo, Campo, Pill } from "../scheda/ui";
 import {
   ripAggiorna, ripAllegato, ripBozza, ripComponenti, ripDettaglio, ripDomande, ripIdoneita, ripInvia, ripModalitaRiparazione, ripProdotto,
-  ripProposta, ripRicambi, ripScheda, ripScorciatoie, ripTecnici, risposteAlbero, domandeMancanti,
+  ripProposta, ripRicambi, ripScheda, ripScorciatoie, ripTecnici, risposteAlbero, domandeMancanti, tutelaAmmessa,
   type Ambiente, type Componente, type Dettaglio, type Difetto, type DomandeApple, type Esito, type Idoneita, type InfoAmbiente,
   type Pratica, type Prodotto, type Ricambio, type Riepilogo, type Risposte, type Scorciatoia, type Tecnico,
 } from "@/lib/gsxRip";
@@ -79,7 +79,7 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
       const dif: Difetto[] = (d.difetti_apple || []).flatMap((x) => (["CUST", "TECH"] as const).map((t) => ({
         componentCode: x.componentCode, componentDescription: x.componentDescription, issueCode: x.issueCode, issueDescription: x.issueDescription,
         type: t, reproducibility: x.reproducibility || "A" })));
-      setP((x) => ({ ...x, seriale: d.scheda.seriale || serialeIniziale || "", po: d.po, cliente: d.cliente, difetti: dif,
+      setP((x) => ({ ...x, seriale: d.scheda.seriale || serialeIniziale || "", po: d.po, riferimento: d.riferimento || x.riferimento, cliente: d.cliente, difetti: dif,
         nota_cliente: x.nota_cliente || (d.scheda.difetto || "").slice(0, 900),
         ricevuta_il: d.scheda.ricevuta_il ? oraLocale(new Date(d.scheda.ricevuta_il)) : x.ricevuta_il }));
     }).catch(toastErrore);
@@ -91,6 +91,8 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
     try {
       const [pr, co] = await Promise.all([ripProdotto(s, amb), ripComponenti(s, amb)]);
       setProdotto(pr); setComponenti(co.componenti);
+      // 30/11/2026 (Christian, G713116840): se Apple offre la tutela consumatori il campo è obbligatorio → predefinito «No»
+      if (tutelaAmmessa(pr).includes("OPT_OUT")) setP((x) => ({ ...x, consumer_law: x.consumer_law || "OPT_OUT" }));
       ripScorciatoie(famiglia || "", `${pr.famiglia || ""} ${pr.descrizione || ""}`).then((x) => setRapide(x.scorciatoie)).catch(() => {});
     } catch (e) { toastErrore(e); } finally { setBusy(""); }
   }, [amb]);
@@ -124,7 +126,21 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
     trees: t.trees.map((tr) => ({ treeId: tr.treeId, questions: risposteAlbero(tr.questions, risposte) })).filter((tr) => tr.questions.length) }))
     .filter((t) => t.trees.length), [domande, risposte]);
   const mancanti = useMemo(() => (domande || []).flatMap((t) => t.trees.flatMap((tr) => domandeMancanti(tr.questions, risposte))), [domande, risposte]);
-  const pratica = (): Pratica => ({ ...p, ricevuta_il: new Date(p.ricevuta_il).toISOString(), domande: questionDetails });
+  const pratica = (): Pratica => ({ ...p, ricevuta_il: new Date(p.ricevuta_il).toISOString(), domande: questionDetails,
+    consumer_law_ammessi: tutelaAmmessa(prodotto), acquisto: prodotto?.acquisto || null });
+  const senzaCopertura = p.parti.filter((x) => !x.coverageOption).map((x) => x.number);
+
+  // 30/11/2026 (Christian, G713116840): le domande Apple si leggono DA SOLE appena ci sono le parti (prima andava premuto
+  // «Leggi le domande» e la bozza partiva senza risposte); per la batteria si pre-sceglie «Stato della batteria <80%»
+  const chiaveDomande = JSON.stringify([amb, p.seriale, p.tipo, p.difetti.map((d) => `${d.type}${d.componentCode}${d.issueCode}`),
+    p.parti.map((x) => `${x.number}${x.coverageOption || ""}`), p.consumer_law || ""]);
+  const ultimaChiave = useRef("");
+  useEffect(() => {
+    if (passo < 3 || !p.seriale || !p.parti.length || ultimaChiave.current === chiaveDomande) return;
+    ultimaChiave.current = chiaveDomande;
+    ripDomande(amb, pratica()).then((d) => { setDomande(d.domande); setRisposte((r) => ({ ...preRisposte(d.domande, p.difetti), ...r })); })
+      .catch(() => { ultimaChiave.current = ""; });
+  }, [passo, chiaveDomande]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function verifica() {
     setBusy("idoneita");
@@ -155,7 +171,13 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
     } catch (e) { toastErrore(e); } finally { setBusy(""); }
   }
   async function salvaBozza() {
-    if (mancanti.length) { toast.error(`Domande Apple obbligatorie senza risposta: ${mancanti.join(" · ")}`); return; }
+    if (senzaCopertura.length) { toast.error(`Scegli la copertura (Garanzia / A pagamento / AppleCare+) per: ${senzaCopertura.join(", ")}`); setPasso(3); return; }
+    if (!domande && p.parti.length) {
+      try { const d = await ripDomande(amb, pratica()); setDomande(d.domande); setRisposte((r) => ({ ...preRisposte(d.domande, p.difetti), ...r }));
+        if (d.domande.length) { toast.warning("Apple ha delle domande per questa riparazione: controlla le risposte e risalva"); setPasso(3); return; } }
+      catch (e) { toastErrore(e); return; }
+    }
+    if (mancanti.length) { setPasso(3); toast.error(`Domande Apple obbligatorie senza risposta: ${mancanti.join(" · ")}`); return; }
     setBusy("bozza");
     try {
       const tec = tecnici.find((t) => t.id === p.tecnico);
@@ -342,9 +364,11 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
               <select className={campo} value={p.copertura || ""} onChange={(e) => set({ copertura: e.target.value || undefined })}>
                 <option value="">— nessuna —</option>{Object.entries(info?.coperture || {}).map(([k, n]) => <option key={k} value={k}>{n}</option>)}
               </select></Campo>}
-            {prodotto?.consumer_law?.length ? <Campo label="Garanzia legale (consumer law)">
-              <select className={campo} value={p.consumer_law || ""} onChange={(e) => set({ consumer_law: e.target.value || undefined })}>
-                <option value="">— no —</option>{["SVC", "RPL", "RFD", "OPT_IN", "OPT_OUT"].map((k) => <option key={k} value={k}>{k}</option>)}
+            {tutelaAmmessa(prodotto).length ? <Campo label="Leggi per la tutela dei consumatori *"
+              aiuto={p.consumer_law && p.consumer_law !== "OPT_OUT" ? "Solo acquisto da privato entro 24 mesi (+2), con prova d'acquisto e modulo firmato" : "Predefinito No"}>
+              <select className={cn(campo, !p.consumer_law && "border-red-500")} value={p.consumer_law || ""} onChange={(e) => set({ consumer_law: e.target.value || undefined })}>
+                {!p.consumer_law && <option value="">— scegli —</option>}
+                {tutelaAmmessa(prodotto).map((k) => <option key={k} value={k}>{TUTELA[k] || k}</option>)}
               </select></Campo> : null}
           </div>
           <div className="flex flex-wrap gap-3 text-sm">
@@ -382,9 +406,14 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
             <div key={i} className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 p-2 text-sm">
               <b>{pt.number}</b><span className="min-w-0 flex-1">{pt.descrizione}{pt.serializzato ? " · serializzato (KGB/KBB)" : ""}</span>
               <span>{euro(pt.prezzo)}</span>
-              <select className={cn(campo, "w-56")} value={pt.coverageOption || ""} onChange={(e) => set({ parti: p.parti.map((x, j) => j === i ? { ...x, coverageOption: e.target.value || undefined } : x) })}>
-                <option value="">Copertura: nessuna (garanzia/OO)</option>
-                {["VMI_GREEN", "VMI_YELLOW", "VMI_RED", "APPLECARE_PLUS", "DAMAGE_NOT_COVERED"].map((k) => <option key={k} value={k}>{info?.coperture?.[k] || k}</option>)}
+              <div className="flex flex-wrap gap-1" title="Copertura della parte (obbligatoria in GSX)">
+                {SCELTE_COPERTURA.map(([k, n]) => (
+                  <button key={k} type="button" className={cn("rounded-md border px-2 py-0.5 text-xs", pt.coverageOption === k ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted")}
+                    onClick={() => set({ parti: p.parti.map((x, j) => j === i ? { ...x, coverageOption: k } : x) })}>{n}</button>))}
+              </div>
+              <select className={cn(campo, "w-72", !pt.coverageOption && "border-red-500")} value={pt.coverageOption || ""} onChange={(e) => set({ parti: p.parti.map((x, j) => j === i ? { ...x, coverageOption: e.target.value || undefined } : x) })}>
+                <option value="">— scegli la copertura —</option>
+                {["VMI_GREEN", "VMI_YELLOW", "VMI_RED", "APPLECARE_PLUS"].map((k) => <option key={k} value={k}>{info?.coperture?.[k] || k}</option>)}
               </select>
               {(ricambi.find((r) => r.codice === pt.number)?.opzioni_prezzo || []).length > 0 && (
                 <select className={cn(campo, "w-44")} value={pt.pricingOption || ""} onChange={(e) => set({ parti: p.parti.map((x, j) => j === i ? { ...x, pricingOption: e.target.value || undefined } : x) })}>
@@ -393,7 +422,8 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
                 </select>)}
               <Button size="icon" variant="ghost" onClick={() => set({ parti: p.parti.filter((_, j) => j !== i) })}><Trash2 /></Button>
             </div>))}
-          <p className="text-[11px] text-muted-foreground">Display con danno: copertura VMI_YELLOW (prezzo di assistenza) o VMI_RED, altrimenti Apple dà STOP. BATTERY/DISPLAY solo per i mail-in.</p>
+          <p className="text-[11px] text-muted-foreground">Copertura obbligatoria per ogni parte. <b>Garanzia</b> = guasto senza danno (VMI verde): se il dispositivo è in garanzia Apple non addebita, se è fuori garanzia si paga al prezzo di assistenza (es. batteria consumata).
+            <b> A pagamento con danno</b> = VMI giallo (display rotto, vetro). <b>AppleCare+</b> solo se attivo e con danno. Garanzia del dispositivo: <b>{prodotto?.garanzia || "—"}</b>.</p>
           <div className="max-h-72 overflow-auto rounded-lg border">
             <table className="w-full text-xs">
               <thead className="sticky top-0 bg-muted"><tr><th className="p-1 text-left">Codice</th><th className="p-1 text-left">Descrizione</th><th className="p-1">Tipo</th><th className="p-1 text-right">Sostituzione</th><th className="p-1 text-right">Stock</th><th /></tr></thead>
@@ -535,4 +565,20 @@ export function RiepilogoApple({ r, rid, amb, prezzi }: { r: Riepilogo; rid?: st
       </Blocco>
       {r.idoneita && <MessaggiApple esito={r.idoneita} />}
     </div>);
+}
+
+// 30/11/2026 (Christian): scelte rapide della copertura della parte (manuale GSX A.11)
+const SCELTE_COPERTURA: [string, string][] = [["VMI_GREEN", "Garanzia / senza danno"], ["VMI_YELLOW", "A pagamento (danno)"], ["APPLECARE_PLUS", "AppleCare+"]];
+const TUTELA: Record<string, string> = { OPT_OUT: "No", OPT_IN: "Sì", OPT_IN_FOR_REVIEW: "Sì, con verifica Apple", OPT_OUT_OF_REVIEW: "No, senza verifica",
+  SVC: "Sì · riparazione", RPL: "Sì · sostituzione", RFD: "Sì · rimborso" };
+
+/** Risposte proposte alle domande Apple: batteria (difetto IP044) → «Stato della batteria: capacità inferiore all'80%…». */
+function preRisposte(domande: DomandeApple, difetti: Difetto[]): Risposte {
+  const out: Risposte = {};
+  if (!difetti.some((d) => d.issueCode === "IP044")) return out;
+  for (const t of domande || []) for (const tr of t.trees) for (const q of tr.questions) {
+    const a = (q.answers || []).find((x) => /^stato della batteria|^battery health/i.test(x.answerPhrase || ""));
+    if (a?.answerId) out[q.questionId] = { answerId: a.answerId };
+  }
+  return out;
 }

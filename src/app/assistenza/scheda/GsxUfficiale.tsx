@@ -2,13 +2,14 @@
 // 16/11/2026 (Christian): RIPARAZIONE UFFICIALE APPLE — finché Christian non l'ha aperta in GSX la scheda non va al tecnico
 // («Da aprire in GSX (Christian)»). Qui: l'avviso con la verifica di «Trova il mio» fatta da Apple (mai sulla parola del
 // cliente), «Cerca in GSX» (legge la riparazione aperta sul seriale) e «Segna aperta» col numero Apple facoltativo.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Loader2, Search, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { fetchAPI } from "@/lib/api";
 import type { Scheda } from "@/lib/assistenza";
+import { ripDettaglio, ripScheda } from "@/lib/gsxRip";
 
 const TITOLO = "Da aprire in GSX (Christian)";
 
@@ -24,8 +25,9 @@ export function GsxUfficiale({ s, ro, operatore, onScheda }: { s: Scheda; ro: bo
     if (s.stato !== "accettato") return null;
     return (
       <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-sm text-emerald-950 dark:bg-emerald-950/30 dark:text-emerald-100" data-testid="gsx-aperta">
-        ✅ Riparazione ufficiale Apple <b>aperta in GSX</b>{s.gsx_riparazione_apple ? ` · n. ${s.gsx_riparazione_apple}` : ""}
+        ✅ Riparazione ufficiale Apple <b>aperta in GSX</b>{s.gsx_riparazione_apple ? <> · n. <b>{s.gsx_riparazione_apple}</b></> : " · ⚠️ senza numero (segnata a mano)"}
         {s.gsx_aperta_da ? ` · da ${s.gsx_aperta_da}` : ""}: si può assegnare al tecnico.
+        <StatoGsx sid={s.id} />
       </div>);
   }
   const tv = s.gsx?.trova_verifica;
@@ -46,12 +48,37 @@ export function GsxUfficiale({ s, ro, operatore, onScheda }: { s: Scheda; ro: bo
     <div className="rounded-xl border-2 border-red-500 bg-red-50 p-3 text-sm text-red-950 dark:bg-red-950/30 dark:text-red-50" data-testid="gsx-da-aprire">
       <div className="text-base font-bold">👑 Da aprire in GSX (Christian)</div>
       <p className="mt-1">Riparazione <b>ufficiale Apple</b>: aprila in GSX prima di assegnarla al tecnico.</p>
+      <StatoGsx sid={s.id} />
       <p className={`mt-1 font-medium ${trova.c}`}>«Trova il mio»: {trova.t}{tv?.verificato_il ? ` · ${new Date(tv.verificato_il).toLocaleString("it-IT", { timeZone: "Europe/Rome", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` : ""}</p>
       {!ro && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <Button size="sm" disabled={!!busy} onClick={() => chiama("cerca")}>{busy === "cerca" ? <Loader2 className="animate-spin" /> : <Search />}Cerca la riparazione in GSX</Button>
           <Input className="h-8 w-40 bg-white dark:bg-gray-900" placeholder="n. riparazione (G…)" value={numero} onChange={(e) => setNumero(e.target.value)} />
-          <Button size="sm" variant="outline" disabled={!!busy} onClick={() => chiama("segna")}>{busy === "segna" ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}Segna aperta in GSX</Button>
+          <Button size="sm" variant="outline" disabled={!!busy || !/^G\d{9}$/i.test(numero.trim())} title="Serve il numero G della riparazione: Apple lo verifica (una bozza non vale)" onClick={() => chiama("segna")}>{busy === "segna" ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}Segna aperta in GSX</Button>
         </div>)}
+    </div>);
+}
+
+/** 30/11/2026 (Christian, 63550/G713116840): lo stato VERO in GSX della riparazione creata dal gestionale per questa scheda —
+ *  una bozza «Salvata per dopo» non è una riparazione aperta. Rilegge Apple (se è stata inviata da GSX web la scheda si aggiorna). */
+function StatoGsx({ sid }: { sid: string }) {
+  const [r, setR] = useState<{ id: string; stato: string | null; descr: string | null } | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    ripScheda(sid).then(async (d) => {
+      const ult = (d.riparazioni || []).filter((x) => x.ambiente === "prod").sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+      if (!ult || !vivo) return;
+      setR({ id: ult.repair_id, stato: ult.stato, descr: ult.stato_descrizione });
+      try { const x = await ripDettaglio(ult.repair_id, "prod", sid); if (vivo) setR({ id: ult.repair_id, stato: x.stato, descr: x.stato_descrizione }); } catch { /* resta il dato salvato */ }
+    }).catch(() => {});
+    return () => { vivo = false; };
+  }, [sid]);
+  if (!r) return null;
+  const bozza = r.stato === "GX03", annullata = ["SCNC", "RCNC", "DELR"].includes(r.stato || "");
+  return (
+    <div className={`mt-1 rounded-md border px-2 py-1 text-sm font-medium ${bozza ? "border-amber-400 bg-amber-50 text-amber-950 dark:bg-amber-950/30 dark:text-amber-100" : annullata ? "border-gray-300 bg-gray-50 text-gray-700 dark:bg-gray-900 dark:text-gray-200" : "border-emerald-400 bg-white/60 text-emerald-900 dark:bg-transparent dark:text-emerald-200"}`} data-testid="gsx-stato-vero">
+      {bozza ? <>📝 In GSX c&apos;è solo la <b>BOZZA {r.id}</b> «Salvata per dopo»: <b>non ancora inviata ad Apple</b> (la invia Christian).</>
+        : annullata ? <>✖️ Riparazione GSX {r.id}: {r.descr || r.stato}</>
+          : <>🍏 Riparazione GSX <b>{r.id}</b> · {r.descr || r.stato}</>}
     </div>);
 }

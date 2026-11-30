@@ -18,7 +18,7 @@ export type Prodotto = {
   seriale: string | null; imei: string | null; descrizione: string | null; famiglia: string | null; configurazione: string | null; immagine: string | null;
   garanzia: string | null; garanzia_codice: string | null; fine_copertura: string | null; acquisto: string | null; giorni_rimasti: number | null;
   applecare: string | null; modalita_riparazione: boolean | null; messaggi: string[]; iphone: boolean; mac: boolean;
-  consumer_law: { serviceType?: string; popRequired?: boolean; allowedPartType?: string }[];
+  consumer_law: { serviceType?: string; tipo?: string; popRequired?: boolean; allowedPartType?: string }[];
 };
 export type Componente = { codice: string; nome: string; difetti: { codice: string; nome: string }[] };
 export type Ricambio = {
@@ -43,6 +43,7 @@ export type ClienteGsx = { nome: string; cognome: string; azienda?: string | nul
   indirizzo: { via: string; citta: string; cap: string; provincia: string; paese: string } };
 export type Pratica = {
   seriale: string; tipo: string; tecnico: string; po: string; riferimento?: string; ricevuta_il: string; copertura?: string; consumer_law?: string;
+  consumer_law_ammessi?: string[]; acquisto?: string | null;
   non_riparazione?: string; difetti: Difetto[]; parti: ParteScelta[]; nota_cliente: string; nota_tecnico: string; nota_revisione?: string;
   richiedi_verifica_apple: boolean; completa_subito: boolean; scatola?: boolean; ricontatta_per_preventivo?: boolean;
   cliente: ClienteGsx; domande?: unknown[]; allegati?: { id: string; type: string; description?: string; nome?: string }[];
@@ -97,7 +98,7 @@ export type Scorciatoia = { chiave: string; titolo: string; integrale: boolean; 
 export const ripScorciatoie = (famiglia = "", descrizione = "") =>
   get<{ gruppo: string; scorciatoie: Scorciatoia[] }>(`/scorciatoie?famiglia=${encodeURIComponent(famiglia)}&descrizione=${encodeURIComponent(descrizione)}`);
 export const ripScheda = (sid: string) => get<{ scheda: { id: string; sigla: string; seriale: string | null; modello: string | null; difetto: string | null; note: string | null;
-  ricevuta_il: string | null; tecnico: string | null }; cliente: ClienteGsx; po: string; difetti_apple: { componentCode: string; componentDescription?: string; issueCode: string; issueDescription?: string; reproducibility?: string }[];
+  ricevuta_il: string | null; tecnico: string | null }; cliente: ClienteGsx; po: string; riferimento?: string; difetti_apple: { componentCode: string; componentDescription?: string; issueCode: string; issueDescription?: string; reproducibility?: string }[];
   riparazioni: RigaRiparazione[] }>(`/scheda/${sid}`);
 export const ripDomande = (amb: Ambiente, pratica: Pratica) => post<{ domande: DomandeApple }>("/domande", { amb, pratica });
 export const ripIdoneita = (amb: Ambiente, pratica: Pratica, sid?: string, operatore?: string) => post<Idoneita>("/idoneita", { amb, pratica, sid, operatore });
@@ -180,3 +181,7 @@ export function domandeMancanti(qs: DomandaApple[], r: Risposte): string[] {
   }
   return m;
 }
+
+/** 30/11/2026: i tipi di «tutela consumatori» che Apple offre per il seriale (OPT_IN, OPT_OUT…) */
+export const tutelaAmmessa = (pr?: Prodotto | null): string[] =>
+  (pr?.consumer_law || []).map((x) => String(x.serviceType || x.tipo || "").toUpperCase()).filter(Boolean);
