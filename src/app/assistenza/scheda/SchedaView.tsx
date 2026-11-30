@@ -1190,6 +1190,17 @@ function RiferimentiScheda({ s, v, set, ro, operatore, onApri, onCambiata, salva
     } catch (e) { toastErrore(e); } finally { pacInvio.current = false; }
   }
   const pacco = s.collegamenti?.combinata || [];
+  // 30/11/2026 (Christian): «📦 Impacchettato» si segna (o si toglie) con un clic, salvato subito con chi e quando
+  const [impBusy, setImpBusy] = useState(false);
+  async function cambiaImpacchettato() {
+    if (!operatore) { toast.error("Scegli l'operatore"); return; }
+    setImpBusy(true);
+    try {
+      await assModifica(s.id, { impacchettato: !s.impacchettato, operatore });
+      toast.success(s.impacchettato ? "Tolto «impacchettato»" : "📦 Segnato: impacchettato");
+      onCambiata();
+    } catch (e) { toastErrore(e); } finally { setImpBusy(false); }
+  }
   return (
     <div className="space-y-2 rounded-lg border p-2.5 text-sm">
       <div className="flex flex-wrap items-center gap-2">
@@ -1197,7 +1208,10 @@ function RiferimentiScheda({ s, v, set, ro, operatore, onApri, onCambiata, salva
           <button type="button" title="Copia il codice" onClick={() => navigator.clipboard?.writeText(comb).then(() => toast.success("Codice copiato"))}><Copy className="size-3" /></button></span>
           : <span className="text-xs text-muted-foreground">Nessuna spedizione combinata</span>}
         {voci.map(([k, x]) => <span key={k} className="text-xs"><span className="text-muted-foreground">{k}:</span> <b>{x}</b></span>)}
+        {s.impacchettato && <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100" data-testid="scheda-impacchettato">📦 IMPACCHETTATO{s.impacchettato_da ? ` · ${s.impacchettato_da}` : ""}{s.impacchettato_il ? ` · ${new Date(s.impacchettato_il).toLocaleDateString("it-IT")}` : ""}</span>}
         <span className="ml-auto flex gap-1">
+          {!ro && <Button size="xs" variant={s.impacchettato ? "ghost" : "outline"} disabled={impBusy} onClick={cambiaImpacchettato}
+            title="Dispositivo già reimpacchettato e pronto per la spedizione (anche se non ha ancora pagato o manca l'etichetta)">{s.impacchettato ? "Togli «impacchettato»" : "📦 Impacchettato"}</Button>}
           {!ro && !comb && <Button size="xs" variant="outline" onClick={creaCodice} title="Più dispositivi nello stesso pacco: crea il codice (iniziali + numero di questa scheda)">📦 Spedizione combinata</Button>}
           {!ro && comb && <Button size="xs" variant="outline" onClick={altraNelPacco}><Plus />Altre schede nello stesso pacco…</Button>}
           {!ro && <Button size="xs" variant="ghost" onClick={() => setModifica((x) => !x)}>{modifica ? "Chiudi" : "Modifica"}</Button>}
@@ -1205,7 +1219,7 @@ function RiferimentiScheda({ s, v, set, ro, operatore, onApri, onCambiata, salva
       </div>
       {pacco.length > 0 && (
         <div className="text-xs"><span className="text-muted-foreground">Nello stesso pacco{s.arrivo_modo === "pony" ? " (pony)" : s.arrivo_modo === "corriere_cliente" ? " (corriere del cliente)" : ""}: </span>
-          {pacco.map((c) => <button key={c.id} type="button" className="mr-2 text-blue-700 underline" onClick={() => onApri(c.id)}>{c.sigla}{c.rif_cliente ? ` (${c.rif_cliente})` : ""}</button>)}</div>
+          {pacco.map((c) => <button key={c.id} type="button" className="mr-2 text-blue-700 underline" onClick={() => onApri(c.id)}>{c.sigla}{c.rif_cliente ? ` (${c.rif_cliente})` : ""} · {String(c.stato || "").replace(/_/g, " ")}{c.impacchettato ? " 📦" : ""}</button>)}</div>
       )}
       {modifica && (
         <div className="grid gap-2 sm:grid-cols-2">

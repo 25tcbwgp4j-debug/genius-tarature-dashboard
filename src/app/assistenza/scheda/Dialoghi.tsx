@@ -343,6 +343,8 @@ export function DialogoPronto({ s, lavorazione, totale, onClose, onInvia, paypal
   const [confLav, setConfLav] = useState(false);
   const [confDiv, setConfDiv] = useState(false);
   const [confImp, setConfImp] = useState(false);   // 16/11/2026 (63401): totale più alto del preventivo accettato
+  // 30/11/2026 (Christian): per fare spazio i dispositivi arrivati in spedizione si reimpacchettano subito → si spunta qui
+  const [imp, setImp] = useState(!!s.impacchettato);
   const [forza, setForza] = useState(false);
   const [motivo, setMotivo] = useState("");
   useEffect(() => {
@@ -374,6 +376,7 @@ export function DialogoPronto({ s, lavorazione, totale, onClose, onInvia, paypal
         ...(programma ? { programma_il: programma } : {}),
         ...(confLav ? { conferma_lavorazione: true } : {}), ...(confDiv ? { divergenza_confermata: true } : {}),
         ...(sopraPreventivo && confImp ? { conferma_importo: true } : {}),
+        ...(cons === "spedizione" && imp && !s.impacchettato ? { impacchettato: true } : {}),
         ...(forza && duri.length ? { forza: true, forza_motivo: motivo.trim() } : {}) });
       // 29/11/2026 (Christian): tutto partito → si chiude da sola (resta il toast). Resta aperta se qualcosa non è partito
       // o se c'è da stampare il foglio di riconsegna OpenCore (il pulsante sta nella finestra dell'esito)
@@ -451,6 +454,12 @@ export function DialogoPronto({ s, lavorazione, totale, onClose, onInvia, paypal
             </Campo>
           </div>
           {cons === "spedizione" && <Campo label={gratis ? "Indirizzo di spedizione" : "Indirizzo di spedizione (va nella causale del bonifico)"}><input className={campo} value={ind} onChange={(e) => setInd(e.target.value)} placeholder="via, CAP, città" /></Campo>}
+          {cons === "spedizione" && (
+            <label className="flex items-center gap-2 rounded-lg border border-indigo-300 bg-indigo-50 p-2 text-sm font-medium text-indigo-950 dark:bg-indigo-950/40 dark:text-indigo-50" data-testid="pronto-impacchettato">
+              <input type="checkbox" className="size-4" checked={imp} disabled={!!s.impacchettato} onChange={(e) => setImp(e.target.checked)} />
+              📦 Impacchettato: il dispositivo è già nel pacco, pronto per la spedizione
+              {s.impacchettato && <span className="text-xs font-normal text-muted-foreground">(segnato{s.impacchettato_da ? ` da ${s.impacchettato_da}` : ""})</span>}
+            </label>)}
           {cons === "spedizione" && <p className="text-xs text-muted-foreground">{gratis ? "Nulla da pagare: al cliente va l'avviso «PRONTO PER LA SPEDIZIONE, nessun importo da pagare, in attesa del ritiro del corriere» — senza consuntivo, IBAN né richiesta di fattura. Poi si fa la spedizione e parte il tracking." : pagEff === "bonifico" ? "Al cliente va il CONSUNTIVO con IBAN e causale: dopo il bonifico si segna «Pagato» e si spedisce." : "Per la spedizione di solito si chiede il bonifico (niente commissioni della carta)."}</p>}
           {!lavorazione && !s.lavorazione && <p className="text-xs text-amber-700">La lavorazione è vuota: si riempie con le righe accettate del preventivo.</p>}
           <Campo label="📣 Nota per il cliente sull'esito (va nella mail, nel WhatsApp e nel PDF)" aiuto="Es. «Il dispositivo è stato riparato ed è funzionante: funziona tutto ad eccezione dell'eSIM». Vuota = nessuna nota.">
