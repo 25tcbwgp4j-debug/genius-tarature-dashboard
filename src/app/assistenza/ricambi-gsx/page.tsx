@@ -4,6 +4,8 @@
 // Costo d'acquisto Genius dei ricambi Mac letto dal GSX (IVA esclusa): «costo» = prezzo col reso del pezzo guasto,
 // o il prezzo di stock se il pezzo non ha reso. In testa il prezzo ufficiale Apple della batteria (al cliente, IVA
 // inclusa) e le franchigie AppleCare+. Dal 23/10/2026 li vedono tutti (Christian).
+// 30/11/2026 (OdL A-07): «Prezzo cliente» e «Scontato da» di ogni ricambio Mac (MacBook + iMac), regola del listino
+// (GSX × 1,10 × 1,22 × 1,1396 → 29/49/79/99, batteria mai sotto Apple; listino = +11% tra 50 e 90 € alla decina).
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, Search, Wrench } from "lucide-react";
@@ -18,6 +20,7 @@ interface Modello {
 interface Ricambio {
   id: number; modello: string; categoria: string; codice: string; descrizione: string;
   costo: number | null; sostituzione: number | null; stock: number | null; sostituito_da: string | null;
+  prezzo_cliente: number | null; scontato_da: number | null;
 }
 
 export default function RicambiGsx() {
@@ -63,7 +66,7 @@ export default function RicambiGsx() {
         <h1 className="text-xl font-semibold flex items-center gap-2"><Wrench className="h-5 w-5" /> Ricambi Apple — prezzi GSX</h1>
         <p className="text-sm text-gray-500 mt-1">
           Costo d&apos;acquisto Genius dal GSX (Mac, MacBook Neo, iMac, iPad, iPhone 17), IVA esclusa (col reso del pezzo guasto; se il pezzo non ha reso, prezzo di stock).
-          Rilevati il {modelli[0] ? new Date(modelli[0].rilevato_il).toLocaleDateString("it-IT") : "…"} · prezzo al cliente = ricarico deciso dal titolare.
+          Rilevati il {modelli[0] ? new Date(modelli[0].rilevato_il).toLocaleDateString("it-IT") : "…"} · <b>Prezzo cliente</b> (IVA inclusa) = GSX × 1,10 × 1,22 × 1,1396 arrotondato a 29/49/79/99 (batteria mai sotto il prezzo Apple) · <b>Scontato da</b> = prezzo cliente + 11% (tra 50 e 90 €) alla decina. Solo Mac (MacBook e iMac).
         </p>
       </div>
 
@@ -108,6 +111,7 @@ export default function RicambiGsx() {
                 {!modello && <th className="p-2">Modello</th>}
                 <th className="p-2">Categoria</th><th className="p-2">Codice</th><th className="p-2">Descrizione</th>
                 <th className="p-2 text-right">Costo</th><th className="p-2 text-right">Col reso</th><th className="p-2 text-right">Stock</th>
+                <th className="p-2 text-right">Prezzo cliente</th><th className="p-2 text-right">Scontato da</th>
               </tr>
             </thead>
             <tbody>
@@ -120,9 +124,11 @@ export default function RicambiGsx() {
                   <td className="p-2 text-right font-medium whitespace-nowrap">{eur(r.costo)}</td>
                   <td className="p-2 text-right text-gray-500 whitespace-nowrap">{r.sostituzione ? eur(r.sostituzione) : "—"}</td>
                   <td className="p-2 text-right text-gray-500 whitespace-nowrap">{eur(r.stock)}</td>
+                  <td className="p-2 text-right font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">{r.prezzo_cliente != null ? eur(r.prezzo_cliente) : "—"}</td>
+                  <td className="p-2 text-right text-gray-500 line-through decoration-1 whitespace-nowrap">{r.scontato_da != null ? eur(r.scontato_da) : "—"}</td>
                 </tr>
               ))}
-              {!ricambi.length && <tr><td className="p-3 text-gray-500" colSpan={7}>Nessun ricambio</td></tr>}
+              {!ricambi.length && <tr><td className="p-3 text-gray-500" colSpan={9}>Nessun ricambio</td></tr>}
             </tbody>
           </table>
         </Card>
