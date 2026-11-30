@@ -93,8 +93,6 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
       setProdotto(pr); setComponenti(co.componenti);
       // 30/11/2026 (Christian, G713116840): se Apple offre la tutela consumatori il campo è obbligatorio → predefinito «No»
       if (tutelaAmmessa(pr).includes("OPT_OUT")) setP((x) => ({ ...x, consumer_law: x.consumer_law || "OPT_OUT" }));
-      // 30/11/2026 sera (Christian): fuori garanzia le parti già proposte in verde passano a giallo «prezzo di assistenza»
-      setP((x) => ({ ...x, parti: x.parti.map((pt) => pt.coverageOption ? { ...pt, coverageOption: coperturaPerGaranzia(pt.coverageOption, pr) } : pt) }));
       ripScorciatoie(famiglia || "", `${pr.famiglia || ""} ${pr.descrizione || ""}`).then((x) => setRapide(x.scorciatoie)).catch(() => {});
     } catch (e) { toastErrore(e); } finally { setBusy(""); }
   }, [amb]);
@@ -112,7 +110,7 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
       setScelte(x.scegli_difetto ? x.difetti_componente : []);
       setP((y) => ({ ...y, tipo: "CIN", difetti: [{ ...d, type: "CUST" }, { ...d, type: "TECH" }],
         parti: x.ricambio ? [{ number: x.ricambio.codice, descrizione: x.ricambio.descrizione, prezzo: x.ricambio.prezzo_sostituzione,
-          serializzato: x.ricambio.serializzato, ...(x.copertura ? { coverageOption: coperturaPerGaranzia(x.copertura, prodotto) } : {}),
+          serializzato: x.ricambio.serializzato, coverageOption: x.copertura || COPERTURA_PREDEFINITA,
           ...(x.opzione_prezzo ? { pricingOption: x.opzione_prezzo } : {}) }] : [],
         nota_cliente: y.nota_cliente || x.nota_cliente || TESTI[chiave]?.[0] || "", nota_tecnico: y.nota_tecnico || x.nota_tecnico || TESTI[chiave]?.[1] || "" }));
       if (x.ricambio) setRicambi((r) => [x.ricambio!, ...x.alternative, ...r.filter((z) => z.codice !== x.ricambio!.codice)]);
@@ -172,14 +170,24 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
       toast.success(`Allegato caricato su Apple (${f.name})`);
     } catch (e) { toastErrore(e); } finally { setBusy(""); }
   }
-  async function salvaBozza() {
-    if (senzaCopertura.length) { toast.error(`Scegli la copertura (Garanzia / A pagamento / AppleCare+) per: ${senzaCopertura.join(", ")}`); setPasso(3); return; }
+  /** controlli comuni a bozza e invio diretto: copertura, domande Apple lette e con risposta */
+  async function prontaPerApple(): Promise<boolean> {
+    if (senzaCopertura.length) { toast.error(`Scegli la copertura (Garanzia / A pagamento / AppleCare+) per: ${senzaCopertura.join(", ")}`); setPasso(3); return false; }
     if (!domande && p.parti.length) {
       try { const d = await ripDomande(amb, pratica()); setDomande(d.domande); setRisposte((r) => ({ ...preRisposte(d.domande, p.difetti), ...r }));
-        if (d.domande.length) { toast.warning("Apple ha delle domande per questa riparazione: controlla le risposte e risalva"); setPasso(3); return; } }
-      catch (e) { toastErrore(e); return; }
+        if (d.domande.length) { toast.warning("Apple ha delle domande per questa riparazione: controlla le risposte e riprova"); setPasso(3); return false; } }
+      catch (e) { toastErrore(e); return false; }
     }
-    if (mancanti.length) { setPasso(3); toast.error(`Domande Apple obbligatorie senza risposta: ${mancanti.join(" · ")}`); return; }
+    if (mancanti.length) { setPasso(3); toast.error(`Domande Apple obbligatorie senza risposta: ${mancanti.join(" · ")}`); return false; }
+    return true;
+  }
+  async function inviaDiretta() {
+    if (!(await prontaPerApple())) return;
+    if (!window.confirm("Inviare SUBITO la riparazione ad Apple, senza bozza? In produzione diventa una riparazione vera.")) return;
+    await invia();
+  }
+  async function salvaBozza() {
+    if (!(await prontaPerApple())) return;
     setBusy("bozza");
     try {
       const tec = tecnici.find((t) => t.id === p.tecnico);
@@ -193,7 +201,8 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
   async function invia() {
     setBusy("invio");
     try {
-      const r = await ripInvia({ amb, repairId: rid, sid, operatore, conferme: Object.entries(conferme).filter(([, v]) => v).map(([id]) => ({ id, value: "Y" })) });
+      // 30/11/2026 (Christian): senza bozza si invia direttamente la pratica (repair/create), con bozza si converte la bozza
+      const r = await ripInvia({ amb, ...(rid ? { repairId: rid } : { pratica: pratica() }), sid, operatore, conferme: Object.entries(conferme).filter(([, v]) => v).map(([id]) => ({ id, value: "Y" })) });
       setEsitoInvio(r.esito);
       if (!r.creata) { toast.error(r.messaggio); return; }
       setInviata(r.repairId!); toast.success(r.messaggio); onFatto?.(r.repairId!);
@@ -424,7 +433,7 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
                 </select>)}
               <Button size="icon" variant="ghost" onClick={() => set({ parti: p.parti.filter((_, j) => j !== i) })}><Trash2 /></Button>
             </div>))}
-          <p className="text-[11px] text-muted-foreground">Copertura obbligatoria per ogni parte: <b>Garanzia</b> = verde «Nessun danno» · <b>A pagamento</b> = giallo «Prezzo di assistenza» (proposto da solo se il dispositivo è fuori garanzia) · <b>AppleCare+</b> se attivo. Garanzia del dispositivo: <b>{prodotto?.garanzia || "—"}</b>.</p>
+          <p className="text-[11px] text-muted-foreground">Copertura obbligatoria per ogni parte: <b>Garanzia</b> = verde «Nessun danno» · <b>A pagamento</b> = giallo «Prezzo di assistenza» (predefinito: la garanzia si clicca a mano) · <b>AppleCare+</b> se attivo. Garanzia del dispositivo: <b>{prodotto?.garanzia || "—"}</b>.</p>
           <div className="max-h-72 overflow-auto rounded-lg border">
             <table className="w-full text-xs">
               <thead className="sticky top-0 bg-muted"><tr><th className="p-1 text-left">Codice</th><th className="p-1 text-left">Descrizione</th><th className="p-1">Tipo</th><th className="p-1 text-right">Sostituzione</th><th className="p-1 text-right">Stock</th><th /></tr></thead>
@@ -433,7 +442,7 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
                   <td className="p-1 font-mono">{r.codice}{r.consigliato ? " ⭐" : ""}</td><td className="p-1">{r.descrizione}</td><td className="p-1 text-center">{r.tipo}</td>
                   <td className="p-1 text-right">{euro(r.prezzo_sostituzione)}</td><td className="p-1 text-right">{euro(r.prezzo_stock)}</td>
                   <td className="p-1"><Button size="sm" variant="ghost" disabled={p.parti.some((x) => x.number === r.codice)}
-                    onClick={() => set({ parti: [...p.parti, { number: r.codice, descrizione: r.descrizione, prezzo: r.prezzo_sostituzione, serializzato: r.serializzato, coverageOption: coperturaPerGaranzia("VMI_GREEN", prodotto) }] })}>Aggiungi</Button></td>
+                    onClick={() => set({ parti: [...p.parti, { number: r.codice, descrizione: r.descrizione, prezzo: r.prezzo_sostituzione, serializzato: r.serializzato, coverageOption: COPERTURA_PREDEFINITA }] })}>Aggiungi</Button></td>
                 </tr>))}</tbody>
             </table>
           </div>
@@ -469,10 +478,17 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
           {!riep && (
             <div className="rounded-lg border-2 border-dashed p-3 text-sm">
               <p>Si salva prima la <b>bozza in GSX</b> (stato GX03 «Salvata per dopo», controllabile anche da GSX web), poi compare il riepilogo di Apple con i pulsanti per l&apos;invio.</p>
-              <Button className="mt-2" disabled={!!busy || ro} onClick={salvaBozza}>{busy === "bozza" ? <Loader2 className="animate-spin" /> : <Save />}Verifica e salva la bozza</Button>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button disabled={!!busy || ro} onClick={salvaBozza}>{busy === "bozza" ? <Loader2 className="animate-spin" /> : <Save />}Verifica e salva la bozza</Button>
+                {!noInvio && !inviata && <Button variant="destructive" disabled={!!busy || ro} onClick={inviaDiretta} title="repair/create diretto, senza passare dalla bozza">
+                  {busy === "invio" ? <Loader2 className="animate-spin" /> : <Send />}Invia subito ad Apple (senza bozza)</Button>}
+              </div>
             </div>)}
           {riep && <RiepilogoApple r={riep} rid={rid} amb={amb} prezzi={Object.fromEntries(p.parti.map((x) => [x.number, x.prezzo ?? null]))} />}
           {esitoInvio && <MessaggiApple esito={esitoInvio} conferme={conferme} onConferma={(id, v) => setConferme((c) => ({ ...c, [id]: v }))} />}
+          {!riep && !inviata && !!esitoInvio?.da_confermare.length && (
+            <div className="flex justify-end"><Button disabled={!!busy || esitoInvio.da_confermare.some((m) => !conferme[m.id!])} onClick={invia}>
+              {busy === "invio" ? <Loader2 className="animate-spin" /> : <Send />}Conferma e invia ad Apple</Button></div>)}
           {riep && !inviata && noInvio && (
             <div className="rounded-lg border-2 border-amber-500 bg-amber-50 p-2 text-sm dark:bg-amber-950/30">
               Bozza salvata in GSX. In produzione l&apos;invio ad Apple lo fa solo Christian: premi «Lascia in bozza» e avvisalo.</div>)}
@@ -572,11 +588,8 @@ export function RiepilogoApple({ r, rid, amb, prezzi }: { r: Riepilogo; rid?: st
 // 30/11/2026 sera (Christian): GARANZIA = verde «Nessun danno» · A PAGAMENTO = giallo «Prezzo di assistenza» · AppleCare+
 const SCELTE_COPERTURA: [string, string][] = [["VMI_GREEN", "Garanzia · verde nessun danno"], ["VMI_YELLOW", "A pagamento · giallo prezzo di assistenza"], ["APPLECARE_PLUS", "AppleCare+"]];
 
-/** Dispositivo fuori garanzia (OO) → la parte proposta in verde diventa gialla «prezzo di assistenza» (regola di Christian). */
-function coperturaPerGaranzia(cop: string, pr: Prodotto | null): string {
-  const fuori = pr?.garanzia_codice === "OO" || /fuori garanzia|out of warranty/i.test(pr?.garanzia || "");
-  return cop === "VMI_GREEN" && fuori && !pr?.applecare ? "VMI_YELLOW" : cop;
-}
+/** 30/11/2026 sera (Christian, prova 63550): predefinito SEMPRE «A pagamento» (giallo); «Garanzia» (verde) la clicca lui. */
+const COPERTURA_PREDEFINITA = "VMI_YELLOW";
 const TUTELA: Record<string, string> = { OPT_OUT: "No", OPT_IN: "Sì", OPT_IN_FOR_REVIEW: "Sì, con verifica Apple", OPT_OUT_OF_REVIEW: "No, senza verifica",
   SVC: "Sì · riparazione", RPL: "Sì · sostituzione", RFD: "Sì · rimborso" };
 
