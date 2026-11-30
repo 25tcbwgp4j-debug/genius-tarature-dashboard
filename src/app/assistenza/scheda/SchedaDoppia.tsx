@@ -13,6 +13,7 @@ import { Modale } from "./ui";
 
 export { nuovaChiave, schedaDoppia, type SchedaEsistente } from "@/lib/scheda-doppia";
 import { nuovaChiave, schedaDoppia, type SchedaEsistente } from "@/lib/scheda-doppia";
+import { chiediOperatore } from "@/components/Operatore";
 
 export function DialogoSchedaDoppia({ esistente, busy, onApri, onCreaComunque, onClose }: {
   esistente: SchedaEsistente; busy: boolean; onApri: (id: string) => void; onCreaComunque: () => void; onClose: () => void;
@@ -51,7 +52,7 @@ export function DialogoDuplica({ id, sigla, prodotto, operatore, onClose, onFatt
   const chiave = useRef(nuovaChiave());
   async function duplica(identica: boolean, forza = false) {
     if (inviando.current) return;
-    if (!operatore) { toast.error("Scegli l'operatore (in alto)"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     inviando.current = true;
     setBusy(true);
     try {

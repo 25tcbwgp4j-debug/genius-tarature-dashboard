@@ -10,7 +10,7 @@ import { ArrowRightLeft, FileText, Loader2, Mail, MessageCircle, Printer, Send, 
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useOperatore } from "@/components/Operatore";
+import { useOperatore, chiediOperatore } from "@/components/Operatore";
 import { usePermessi } from "@/components/permessi";
 import { SpedisciDocumento } from "@/components/SpedisciDocumento";
 import { toastErrore } from "@/lib/errori";
@@ -111,7 +111,7 @@ function FinestraInvio({ d, a, onChiudi, onInviato }: { d: DocumentoCliente; a: 
   const waLink = cel.length >= 10 ? `https://wa.me/${cel}?text=${encodeURIComponent(testo)}` : null;
 
   async function invia() {
-    if (!operatore) { toast.error("Scegli l'operatore (CHR · VALE · DUMY · MARTINA · ALTRO)"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     if (email) {
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(dest.trim())) { toast.error("Email del destinatario non valida"); return; }
       if (!confirm(`Inviare ${d.sigla} a ${dest.trim()} da ${a.mittente}?`)) return;

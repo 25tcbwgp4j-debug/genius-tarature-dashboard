@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { toastErrore } from "@/lib/errori";
 import { assRichieste, assRichiestaScarta, dataOra, type Richiesta } from "@/lib/assistenza";
 import { Modale, Pill } from "./scheda/ui";
+import { chiediOperatore } from "@/components/Operatore";
 
 export function RichiesteWhatsApp({ operatore, onApriScheda, onCambiate }: {
   operatore: string; onApriScheda: (r: Richiesta) => void; onCambiate: () => void;
@@ -20,7 +21,7 @@ export function RichiesteWhatsApp({ operatore, onApriScheda, onCambiate }: {
   const carica = () => assRichieste().then((r) => setLista(r.richieste)).catch(toastErrore);
   useEffect(() => { carica(); }, []);
   async function scarta(r: Richiesta) {
-    if (!operatore) { toast.error("Scegli l'operatore"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     const m = await chiediTesto({ titolo: "Scartare la richiesta?", etichetta: "Perché si scarta?", segnaposto: "es. solo informazioni, spam, già passato al banco", ok: "Scarta" });
     if (m === null) return;
     try { await assRichiestaScarta(r.id, { motivo: m, operatore }); toast.success("Richiesta scartata"); carica(); onCambiate(); }

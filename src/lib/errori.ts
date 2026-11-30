@@ -1,3 +1,4 @@
+import { chiediOperatore, eOperatoreMancante } from "@/components/Operatore";
 // Messaggi d'errore uniformi: se l'incasso è bloccato perché la cassa del giorno è chiusa,
 // il toast offre subito il pulsante per aprirla (e riaprirla).
 import { toast } from "sonner";
@@ -22,7 +23,8 @@ export function eSchedaCambiata(e: unknown) {
 
 export function toastErrore(e: unknown) {
   const m = (e as Error)?.message || "Errore";
-  if (eSchedaCambiata(e)) return;   // niente toast: c'è già il dialogo «Qualcuno ha modificato la scheda: ricarica»
+  if (eSchedaCambiata(e)) return;
+  if (eOperatoreMancante(m)) { chiediOperatore(); return; }   // 30/11/2026: si sceglie sopra la finestra aperta   // niente toast: c'è già il dialogo «Qualcuno ha modificato la scheda: ricarica»
   if (eInAttesa(e)) {
     toast.info(m, { duration: 8000 });
   } else if (eCassaChiusa(e)) {

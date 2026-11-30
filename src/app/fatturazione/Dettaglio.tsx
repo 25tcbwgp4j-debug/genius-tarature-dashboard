@@ -11,7 +11,7 @@ import {
 import { toast } from "sonner";
 import { docDaFattura } from "@/lib/api";
 import { PagaPos } from "@/components/PagaPos";
-import { BadgeOperatore, SceltaOperatore, useOperatore, type Operatore } from "@/components/Operatore";
+import { BadgeOperatore, SceltaOperatore, useOperatore, type Operatore, chiediOperatore } from "@/components/Operatore";
 import { SceltaAttivita } from "@/components/attivita";
 import { CaricoMagazzino } from "./CaricoMagazzino";
 import { cambiaAttivita } from "@/lib/api";
@@ -73,7 +73,7 @@ export function Dettaglio({
   /** Bozza → ordine / preventivo / scontrino (la bozza viene eliminata dal backend). */
   async function converti(body: { a: "ordine" | "preventivo" | "scontrino"; scontrino_numero?: string; modalita?: string }) {
     if (busy) return;
-    if (!operatore) { toast.error("Scegli l'operatore (CHR · VALE · DUMY · MARTINA · ALTRO)"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     setBusy("conv");
     try {
       const r = await docDaFattura(id, { ...body, operatore });
@@ -295,7 +295,7 @@ export function Dettaglio({
               <Button size="sm" variant="secondary" disabled={!!busy}
                 title="Crea una nuova bozza identica (stesso cliente e righe, data di oggi, senza numero né pagamenti)"
                 onClick={() => {
-                  if (!operatore) { toast.error("Scegli l'operatore (CHR · VALE · DUMY · MARTINA · ALTRO) per duplicare"); return; }
+                  if (!operatore) { chiediOperatore(); return; }
                   azione("dup", () => fattDuplica(f.id, operatore), (r) => { toast.success("Duplicata: nuova bozza pronta, controllala e inviala"); onEdit(r); });
                 }}>
                 {busy === "dup" ? <Loader2 className="animate-spin" /> : <Copy />} Duplica fattura
@@ -787,7 +787,7 @@ function RegolazioneNC({ f, operatore, busy, onCambiato }: { f: Fattura; operato
   const fatto = f.pagamento_stato === "pagata";
   async function registra() {
     if (!modo) { toast.error("Scegli come si chiude la nota di credito"); return; }
-    if (!operatore) { toast.error("Scegli l'operatore (CHR · VALE · DUMY · MARTINA · ALTRO)"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     setSalva(true);
     try {
       const r = await fattRegolazione(f.id, { modo, data: data || undefined, riferimento: rif || undefined, operatore });
@@ -852,7 +852,7 @@ function IncassoManuale({ f, residuo, operatore, busy, onCambiato }: {
   async function registra() {
     const imp = Number(importo.replace(/\./g, "").replace(",", "."));
     if (!(imp > 0)) { toast.error("Importo non valido"); return; }
-    if (!operatore) { toast.error("Scegli l'operatore"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     setSalva(true);
     try {
       await pagIncassaFattura(f.id, { importo: imp, modalita: mod as ModalitaIncasso, data, riferimento: rif.trim(), operatore }, idem.chiave);

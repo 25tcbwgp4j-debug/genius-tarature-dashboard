@@ -12,7 +12,7 @@ import { toastErrore } from "@/lib/errori";
 import { listConversations, listMessages, sendText, usaChatApple, type ChatMessage, type Conversation } from "@/lib/chat-api";
 import { assNomiNumeri, assRichiestaNuova, assStaffConversazioni, assStaffInviaProposta, assStaffMessaggi, assStaffProposte, assStaffScartaProposta, type NomeNumero, type StaffConv, type StaffMsg, type StaffProposta } from "@/lib/assistenza";
 import { usePermessi } from "@/components/permessi";
-import { SceltaOperatore, useOperatore } from "@/components/Operatore";
+import { SceltaOperatore, useOperatore, chiediOperatore } from "@/components/Operatore";
 import { COLORE_STATO, ETICHETTA_STATO, assSchedaCliente, assStaffChatDelNumero, assStaffConfermaEsito, assStaffContesto, assStaffEstrai,
   type Anagrafica, type StaffContesto, type StaffDati } from "@/lib/assistenza";
 import { SchedaClienteModal } from "@/app/assistenza/scheda/Cliente";
@@ -184,7 +184,7 @@ function PannelloCliente({ chat, nomeChat, emailChat, passwordChat }: { chat: st
     if (d || cliente) setModale("scheda");
   }
   async function conferma(eid: string, b: { esito?: string; ipotesi?: number; ignora?: boolean }) {
-    if (!b.ignora && !operatore) { toast.error("Scegli l'operatore"); return; }
+    if (!b.ignora && !operatore) { chiediOperatore(); return; }
     try { const r = await assStaffConfermaEsito(eid, { ...b, operatore }); toast.success(r.descrizione || "Fatto"); carica(); } catch (e) { toastErrore(e); }
   }
   const tel = ctx?.telefono || "";

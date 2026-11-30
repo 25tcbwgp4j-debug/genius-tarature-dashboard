@@ -9,7 +9,7 @@ import { Check, ExternalLink, Loader2, PackageCheck, RotateCcw, ShoppingCart, Tr
 import Link from "next/link";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { SceltaOperatore, useOperatore } from "@/components/Operatore";
+import { SceltaOperatore, useOperatore, chiediOperatore } from "@/components/Operatore";
 import { fetchAPI } from "@/lib/api";
 import type { RicambioAtteso } from "@/lib/assistenza";
 
@@ -67,7 +67,7 @@ function RigaRicambio({ r, operatore, onCambiata }: { r: Riga; operatore: string
   const [busy, setBusy] = useState(false);
 
   async function chiama(percorso: string, corpo: Record<string, unknown>, msg: string) {
-    if (!operatore) { toast.error("Scegli l'operatore (in alto)"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     setBusy(true);
     try {
       await fetchAPI(`/api/assistenza/schede/${r.scheda_id}/ricambi/${percorso}`, { method: "POST", body: JSON.stringify({ operatore, ...corpo }) });

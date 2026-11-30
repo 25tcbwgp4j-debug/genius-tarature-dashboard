@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { toastErrore } from "@/lib/errori";
 import { assAzione, eur, type Scheda } from "@/lib/assistenza";
 import { Modale } from "./ui";
+import { chiediOperatore } from "@/components/Operatore";
 
 type Azione = { tipo: "preventivo" | "invia" | "campi" | "nota"; righe?: { t: string; p: number | string; opt?: number | null }[];
   diagnosi?: string | null; note?: string | null; come?: string; messaggio?: string | null; campi?: Record<string, unknown>; testo?: string };
@@ -55,7 +56,7 @@ export function Assistente({ s, operatore, sporca, onEseguito }: { s: Scheda; op
   }
   async function esegui() {
     if (!piano?.firma) return;
-    if (!operatore) { toast.error("Scegli l'operatore (in alto)"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     const invio = piano.azioni.some((a) => a.tipo === "invia");
     if (invio && !(await conferma({ titolo: "Il piano invia al cliente", testo: "Il piano INVIA al cliente mail e WhatsApp. Confermi?", ok: "Esegui e invia" }))) return;
     setBusy(true);

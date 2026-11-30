@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { fetchAPI } from "@/lib/api";
 import type { Scheda } from "@/lib/assistenza";
 import { ripDettaglio, ripScheda } from "@/lib/gsxRip";
+import { chiediOperatore } from "@/components/Operatore";
 
 const TITOLO = "Da aprire in GSX (Christian)";
 
@@ -35,7 +36,7 @@ export function GsxUfficiale({ s, ro, operatore, onScheda }: { s: Scheda; ro: bo
     : tv?.stato === "attivo" ? { t: "ATTIVO: il cliente deve disattivarlo", c: "text-red-700 dark:text-red-300" }
       : { t: "non verificato da Apple: fai la Decodifica GSX o controllalo sul dispositivo", c: "text-amber-800 dark:text-amber-300" };
   async function chiama(cosa: "cerca" | "segna") {
-    if (!operatore) { toast.error("Scegli l'operatore (in alto)"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     setBusy(cosa);
     try {
       const x: Scheda = await fetchAPI(`/api/assistenza/schede/${s.id}/gsx-aperta`, { method: "POST",

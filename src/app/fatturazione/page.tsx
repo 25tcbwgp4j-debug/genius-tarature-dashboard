@@ -3,7 +3,7 @@
 // FATTURAZIONE (30/09/2026) — fatture emesse e ricevute delle 3 società, esiti SdI,
 // incassi (contanti, POS SumUp, carta Stripe, bonifico). Trasmissione tramite Openapi.
 
-import { BadgeOperatore } from "@/components/Operatore";
+import { BadgeOperatore, chiediOperatore } from "@/components/Operatore";
 import { Fragment, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Card } from "@/components/ui/card";
@@ -239,7 +239,7 @@ function Pagina() {
   async function emettiSelezionate() {
     const bozze = righe.filter((f) => sel[f.id] && f.stato === "bozza");
     if (!bozze.length) { toast.error("Seleziona almeno una bozza"); return; }
-    if (!operatore) { toast.error("Scegli l'operatore (in alto nella fattura o nell'editor) prima di emettere"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     const manuale = !!info?.manuale;
     if (!confirm(`Emettere ${bozze.length} ${bozze.length === 1 ? "fattura" : "fatture"} ${SOCIETA_LABEL[societa]}?\n\n`
       + (manuale ? "Modalità manuale: ricevono il numero definitivo e l'XML da caricare a mano su Fatture e Corrispettivi."

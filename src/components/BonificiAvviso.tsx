@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ControllaSumUp } from "@/components/ControllaSumUp";
 import { dopoBonifico } from "@/components/DopoBonifico";
-import { SceltaOperatore, useOperatore } from "@/components/Operatore";
+import { SceltaOperatore, useOperatore, chiediOperatore } from "@/components/Operatore";
 import { usePermessi } from "@/components/permessi";
 import { fetchAPI } from "@/lib/api";
 import { aggiornaRiepilogo, iscriviRiepilogo } from "@/lib/riepilogo";
@@ -252,12 +252,12 @@ function Pannello({ onClose }: { onClose: () => void }) {
   /** I bonifici su cui agire: la selezione multipla se questo è selezionato, altrimenti solo questo. */
   const quali = (b: Bonifico) => (sel.includes(b.id) && sel.length > 1 ? sel : [b.id]);
   function scontrino(ids: string[]) {
-    if (!operatore) { toast.error("Scegli l'operatore in alto"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     onClose();
     router.push(`/cassa?bonifici=${ids.join(",")}`);
   }
   async function creaDoc(ids: string[], tipo: "fattura" | "proforma" | "ordine") {
-    if (!operatore) { toast.error("Scegli l'operatore in alto"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     setBusy(ids[0]);
     try {
       const p = await fetchAPI(`/api/bonifici/prepara?ids=${ids.join(",")}`);
@@ -525,7 +525,7 @@ function ConfermaBonifico({ id, onFine }: { id: string; onFine: () => void }) {
   const giaPagato = Math.max(0, Math.round((Number(doc.totale) - Number(doc.residuo)) * 100) / 100);
 
   async function conferma(azione: BonAzione) {
-    if (!operatore) { toast.error("Scegli l'operatore prima di confermare"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     if (cf.esito === "eccedenza" && !window.confirm(`${cf.testo}\n\nConfermi l'incasso? L'eccedenza di ${eur(cf.eccedenza)} resta da gestire.`)) return;
     setBusy(azione);
     try {

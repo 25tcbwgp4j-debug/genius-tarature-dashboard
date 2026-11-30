@@ -12,7 +12,7 @@ import { fetchAPI } from "@/lib/api";
 import { toastErrore } from "@/lib/errori";
 import { assClienti, eur, type Anagrafica, type RicambioAtteso } from "@/lib/assistenza";
 import { Modale, campo } from "./scheda/ui";
-import { useOperatore } from "@/components/Operatore";
+import { useOperatore, chiediOperatore } from "@/components/Operatore";
 
 interface SchedaAperta {
   id: string; numero: number; sigla: string; stato: string; prodotto: string | null; modello: string | null; seriale: string | null;
@@ -65,7 +65,7 @@ export function PerCliente({ operatore: opEsterno, onApri, onClose, iniziale }: 
 
   async function invia() {
     if (!cliente) return;
-    if (!operatore) { toast.error("Scegli l'operatore"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     if (!scelteVisibili.length) { toast.error("Scegli almeno una scheda"); return; }
     if (!(await conferma({ titolo: "Inviare il riepilogo?", testo: `Mandare a ${cliente.denominazione}${mail ? " per mail" : ""}${mail && wa ? " e" : ""}${wa ? " su WhatsApp" : ""} il riepilogo di ${scelteVisibili.length} schede?`, ok: "Invia il riepilogo" }))) return;
     setBusy(true);

@@ -4,6 +4,7 @@ import { Geist } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
+import { OperatoreRichiesto } from "@/components/Operatore";
 import { Sidebar } from "@/components/sidebar";
 import { ThemeProvider } from "@/components/theme-provider";
 import { PermessiProvider } from "@/components/permessi";
@@ -124,6 +125,8 @@ export default function RootLayout({
           <Toaster richColors position="top-right" />
           {/* 15/11/2026 (piano 2.5): conferme e motivi con i dialoghi dell'app, non quelli del browser */}
           <DialoghiApp />
+          {/* 30/11/2026 (Christian): operatore scelto da dentro qualsiasi finestra, senza chiuderla */}
+          <OperatoreRichiesto />
           {/* 15/11/2026 (piano 2.9): le tabelle con classe «tabella-schede» diventano schede su iPhone */}
           <TabelleSchede />
         </ThemeProvider>

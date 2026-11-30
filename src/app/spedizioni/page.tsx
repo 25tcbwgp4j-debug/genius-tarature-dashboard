@@ -15,7 +15,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BadgeAttivita, FiltroAttivita, SceltaAttivita, useAttivita, type Attivita } from "@/components/attivita";
-import { SceltaOperatore, useOperatore } from "@/components/Operatore";
+import { SceltaOperatore, useOperatore, chiediOperatore } from "@/components/Operatore";
 import { toastErrore } from "@/lib/errori";
 import {
   spedAnteprimaLibera, spedCreaLibera, spedElenco, spedPratiche, spedRubrica, spedStampaBanco, spedStato,
@@ -171,7 +171,7 @@ function NuovaSpedizione({ stato, onFatta }: { stato: SpedStato; onFatta: () => 
   }
 
   async function crea() {
-    if (serveOperatore && !operatore) { toast.error("Scegli l'operatore"); return; }
+    if (serveOperatore && !operatore) { chiediOperatore(); return; }
     const cosa = `${TIPI.find((t) => t.k === tipo)?.l} ${corriere}${prenota ? ` il ${giorno.split("-").reverse().join("/")}` : ""}`;
     if (!prova && !confirm(`Creare l'etichetta ${corriere} VERA (a pagamento sul conto ${corriere})?\n\n${cosa}${mail ? `\nMail a ${email || ante?.email || "(nessuna)"}` : ""}`)) return;
     setBusy(true);

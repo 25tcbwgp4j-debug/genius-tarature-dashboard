@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Download, ExternalLink, FileText, Loader2, Mail, MessageCircle, Plus, Printer, Tag, UserRoundPen } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { SceltaOperatore, type Operatore } from "@/components/Operatore";
+import { SceltaOperatore, type Operatore, chiediOperatore } from "@/components/Operatore";
 import { codiceErrore, toastErrore } from "@/lib/errori";
 import { assCrea, assDocUrl, type Anagrafica, type ConfigAssistenza, type Esito, type Scheda } from "@/lib/assistenza";
 import { Apparecchio, type ValoriApparecchio } from "./Apparecchio";
@@ -64,7 +64,7 @@ export function NuovaScheda({ cfg, operatore, setOperatore, onClose, onCreata, o
 
   async function crea(forza = false) {
     if (inviando.current || creata) return;
-    if (!operatore) { toast.error("Scegli l'operatore"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     if (!cli.azienda.trim()) { toast.error("Scrivi il nome del cliente"); return; }
     // 26/10/2026: anche un prodotto scritto a mano (non Apple, senza famiglia del menu) va bene: la famiglia la deduce il server
     if (!app.famiglia && !(app.prodotto || "").trim()) { toast.error("Scegli il prodotto dal menu o scrivilo a mano"); return; }

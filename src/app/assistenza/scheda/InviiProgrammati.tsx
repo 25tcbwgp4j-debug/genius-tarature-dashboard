@@ -13,6 +13,7 @@ import { fetchAPI } from "@/lib/api";
 import { toastErrore } from "@/lib/errori";
 import type { Esito, Scheda } from "@/lib/assistenza";
 import { QuandoInvio, quandoBreve, useQuando } from "./Dialoghi";
+import { chiediOperatore } from "@/components/Operatore";
 
 type Cosa = "preventivo" | "pronto";
 const NOMI: Record<Cosa, string> = { preventivo: "PREVENTIVO", pronto: "PRONTO" };
@@ -46,7 +47,7 @@ function Riga({ s, cosa, ro, operatore, onScheda }: { s: Scheda; cosa: Cosa; ro:
   const base = `/api/assistenza/schede/${s.id}/${cosa}-programmato`;
 
   async function chiama(chi: string, fn: () => Promise<void>) {
-    if (!operatore) { toast.error("Scegli l'operatore (in alto)"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     setBusy(chi);
     try { await fn(); } catch (e) { toastErrore(e); } finally { setBusy(null); }
   }

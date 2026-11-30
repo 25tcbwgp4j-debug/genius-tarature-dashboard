@@ -14,6 +14,7 @@ import { blocchi, ipotesiDelBlocco, isActive, parseEstimate, rowTotal, type Esti
 import { copia } from "./Comunicazioni";
 import { Campo, Modale, Pill, Scelta, area, campo } from "./ui";
 import { conferma } from "@/components/Conferma";
+import { chiediOperatore } from "@/components/Operatore";
 
 // ---------------------------------------------------------------------------
 const TITOLI_PDF: Record<string, string> = { ricevuta: "ricevuta d'ingresso", preventivo: "preventivo", pronto: "pronto per il ritiro / la spedizione",
@@ -796,7 +797,7 @@ export function DialogoCorriere({ s, operatore, iniziale = "riconsegna", onClose
   const inProva = prova || provaForzata;
   const dhlBloccato = corriere === "DHL" && !inProva && !ante?.dhl_produzione;
   async function crea() {
-    if (!operatore) { toast.error("Scegli l'operatore"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     if (dir === "riconsegna" && !inProva && !parte) { toast.error("Scegli quando parte il pacco: oggi o un altro giorno"); return; }
     const conRitiro = dir === "ritiro" ? !!giorno : prenotaDaNoi;
     if (!inProva && !(await conferma({ titolo: `Etichetta ${corriere} vera`, testo: `Creare l'etichetta ${corriere} VERA (costo sul conto ${corriere})${conRitiro ? " e prenotare il corriere" : ""}?`, ok: "Crea l'etichetta" }))) return;

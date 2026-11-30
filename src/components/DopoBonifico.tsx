@@ -10,7 +10,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Banknote, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { SceltaOperatore, useOperatore } from "@/components/Operatore";
+import { SceltaOperatore, useOperatore, chiediOperatore } from "@/components/Operatore";
 import { fetchAPI, EVENTO_DOCUMENTO_EMESSO } from "@/lib/api";
 import { toastErrore } from "@/lib/errori";
 import { puoAggiornare } from "@/lib/polling";
@@ -118,7 +118,7 @@ export function DopoBonifico() {
   }
 
   async function esegui(v: Voce, p: Passo, az: Azione = p.azione) {
-    if (!operatore) { toast.error("Scegli l'operatore"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     if (az === "spedisci") {
       setAperto(false);
       router.push(`/assistenza?id=${p.scheda_id}&az=spedisci`);
@@ -137,7 +137,7 @@ export function DopoBonifico() {
   }
 
   async function giaFatto(p: Passo) {
-    if (!operatore) { toast.error("Scegli l'operatore"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     const nota = prompt(`Scheda ${p.sigla}: com'è stato gestito? (es. «avvisato al banco», «spedito fuori dashboard»)`, "");
     if (nota === null) return;
     setBusy(p.scheda_id);
@@ -148,7 +148,7 @@ export function DopoBonifico() {
   }
 
   async function chiudiCome(d: Documento, come: "ritiro" | "spedizione" | "non_ancora") {
-    if (!operatore) { toast.error("Scegli l'operatore"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     setBusy(d.scheda_id);
     try {
       if (come === "non_ancora") {

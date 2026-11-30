@@ -7,6 +7,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { UserRound } from "lucide-react";
+import { toast } from "sonner";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
 export const OPERATORI = ["CHR", "VALE", "DUMY", "MARTINA", "ALTRO"] as const;   // 11/11/2026: + Martina
@@ -130,6 +132,42 @@ export function SceltaOperatore({ value, onChange, className, compatto = false, 
         ))}
       </div>
     </div>
+  );
+}
+
+// 30/11/2026 (Christian): «Scegli l'operatore» non deve più costringere a chiudere la finestra (PRONTO, verifica, cassa…),
+// scegliere l'operatore in alto e riaprirla. Chi trova l'operatore vuoto chiama chiediOperatore(): si apre SOPRA la finestra
+// aperta un riquadro con i pulsanti; scelto l'operatore si chiude e la finestra di prima resta lì, con tutto quello che c'era.
+const EVENTO_CHIEDI = "gl-chiedi-operatore";
+/** Apre il riquadro di scelta dell'operatore sopra qualsiasi finestra (al posto del vecchio errore «Scegli l'operatore»). */
+export function chiediOperatore() {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(EVENTO_CHIEDI));
+}
+/** true se il messaggio d'errore (anche del server) dice che manca l'operatore. */
+export function eOperatoreMancante(m: unknown): boolean {
+  return /scegli (l'operatore|chi sta facendo l'operazione)/i.test(String(m || ""));
+}
+
+/** Riquadro globale (montato una volta nel layout) che risponde a chiediOperatore(). */
+export function OperatoreRichiesto() {
+  const [aperto, setAperto] = useState(false);
+  const [op, setOp] = useOperatore();
+  useEffect(() => {
+    const apri = () => setAperto(true);
+    window.addEventListener(EVENTO_CHIEDI, apri);
+    return () => window.removeEventListener(EVENTO_CHIEDI, apri);
+  }, []);
+  return (
+    <Dialog open={aperto} onOpenChange={setAperto}>
+      <DialogContent className="sm:max-w-md" data-testid="operatore-richiesto">
+        <DialogHeader><DialogTitle>Chi sta facendo l&apos;operazione?</DialogTitle></DialogHeader>
+        <p className="text-sm text-muted-foreground">Scegli l&apos;operatore: poi premi di nuovo il pulsante di prima, la finestra resta aperta.</p>
+        <SceltaOperatore value={op} onChange={(o) => {
+          setOp(o); setAperto(false);
+          toast.success(`Operatore ${o}: ora premi di nuovo il pulsante`);
+        }} />
+      </DialogContent>
+    </Dialog>
   );
 }
 

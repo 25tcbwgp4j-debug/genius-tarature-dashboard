@@ -9,7 +9,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { BellRing, Check, ChevronDown, ChevronRight, Eye, Plus, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { OPERATORI, type Operatore } from "@/components/Operatore";
+import { OPERATORI, type Operatore, chiediOperatore } from "@/components/Operatore";
 import {
   assNotificaChiudi, assNotificaCrea, assNotificaLetta, assNotificaRiapri, assNotifiche, type NotificaGestire,
 } from "@/lib/assistenza";
@@ -117,7 +117,7 @@ export function NotificaCard({ n, operatore, onScheda, onCambiata, compatta = fa
 
 function Chiuse({ lista, operatore, onCambiata }: { lista: NotificaGestire[]; operatore: string; onCambiata: () => void }) {
   async function riapri(id: string) {
-    if (!operatore) { toast.error("Scegli l'operatore (in alto)"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     if (!(await conferma({ titolo: "Riaprire la notifica?", testo: "L'esito attuale resta scritto nella storia.", ok: "Riapri" }))) return;
     try { await assNotificaRiapri(id, operatore); toast.success("Notifica riaperta"); onCambiata(); } catch (e) { toastErrore(e); }
   }
@@ -156,7 +156,7 @@ function NuovaNotifica({ schedaId, operatore, onCreata, onAnnulla }: { schedaId:
   const [telegram, setTelegram] = useState(false);
   const [busy, setBusy] = useState(false);
   async function crea() {
-    if (!operatore) { toast.error("Scegli l'operatore (in alto)"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     if (!titolo.trim()) { toast.error("Scrivi il titolo"); return; }
     setBusy(true);
     try {

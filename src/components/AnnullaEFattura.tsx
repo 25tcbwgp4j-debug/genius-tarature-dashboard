@@ -13,7 +13,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { SceltaOperatore, useOperatore } from "@/components/Operatore";
+import { SceltaOperatore, useOperatore, chiediOperatore } from "@/components/Operatore";
 import { NOMI_MODALITA } from "@/components/Incassa";
 import { toastErrore } from "@/lib/errori";
 import {
@@ -113,7 +113,7 @@ export function AnnullaEFattura({ scontrino, cliente: clienteIniziale, onClose, 
 
   async function conferma() {
     if (!scontrino) return;
-    if (!operatore) { toast.error("Scegli l'operatore (CHR · VALE · DUMY · MARTINA · ALTRO)"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     const cp: FattControparte = { ...c, paese: "IT" };
     if (tipo === "privato") { cp.piva = ""; if (cp.nome && cp.cognome) cp.denominazione = `${cp.nome} ${cp.cognome}`; }
     if (!confirm(`Annullare lo scontrino ${numeroOrig || ""} da ${eur(Number(scontrino.totale))} sul registratore e fare la fattura a ${cp.denominazione || "—"}?\n\n`

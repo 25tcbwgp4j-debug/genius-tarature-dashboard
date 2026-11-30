@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { chiediTesto } from "@/components/Conferma";
 import { codiceErrore, toastErrore } from "@/lib/errori";
+import { chiediOperatore } from "@/components/Operatore";
 import {
   assConfermaModello, assMacInLavorazione, assModifica, COLORE_CHIAVETTA, dataOra, type MacInLavorazione, type Scheda,
 } from "@/lib/assistenza";
@@ -94,7 +95,7 @@ export function RiquadroOpencore({ s, ro, operatore, onRicarica }: { s: Scheda; 
 
   async function conferma() {
     if (!proposta || !s.hw_model_annunciato_il) return;
-    if (!operatore) { toast.error("Scegli l'operatore (in alto)"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     setBusy(true);
     try {
       const r = await assConfermaModello(s.id, { operatore, hw_model: proposta, hw_model_annunciato_il: s.hw_model_annunciato_il });
@@ -110,7 +111,7 @@ export function RiquadroOpencore({ s, ro, operatore, onRicarica }: { s: Scheda; 
     } finally { setBusy(false); }
   }
   async function aMano() {
-    if (!operatore) { toast.error("Scegli l'operatore (in alto)"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     const t = await chiediTesto({ titolo: "Modello tecnico scritto a mano", etichetta: "hw.model (Informazioni di sistema → Identificativo modello), es. MacBookPro5,4",
       iniziale: s.hw_model || "", obbligatorio: true, ok: "Salva il modello" });
     if (t === null) return;

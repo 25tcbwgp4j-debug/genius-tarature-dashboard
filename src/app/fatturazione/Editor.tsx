@@ -13,7 +13,7 @@ import { toast } from "sonner";
 import { CercaArticolo } from "@/components/CercaArticolo";
 import { AggiornaPrezzoMagazzino, prezzoDiversoDaMagazzino } from "@/components/AggiornaPrezzoMagazzino";
 import { DecInput } from "@/components/DecInput";
-import { SceltaOperatore, useOperatore } from "@/components/Operatore";
+import { SceltaOperatore, useOperatore, chiediOperatore } from "@/components/Operatore";
 import { attivitaDaTesto, SceltaAttivita, type Attivita } from "@/components/attivita";
 import { AnnullaEFattura } from "@/components/AnnullaEFattura";
 import { EstraiDati } from "@/components/EstraiDati";
@@ -320,7 +320,7 @@ export function Editor({
   /** Salva SEMPRE come bozza (mai allo SdI da qui). `passo` = cosa si apre dopo: pannello Pagamento o «Da pagare». */
   async function salva(passo?: "pagamento" | "da_pagare") {
     if (salvando) return;
-    if (!operatore) { toast.error("Scegli l'operatore (CHR · VALE · DUMY · MARTINA · ALTRO)"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     const b = corpo();
     if (!b.righe.length) { toast.error("Aggiungi almeno una riga"); return; }
     setSalvando(passo || "bozza");

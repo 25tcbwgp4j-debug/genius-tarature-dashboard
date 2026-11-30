@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { chiediTesto, conferma } from "@/components/Conferma";
 import { Button } from "@/components/ui/button";
-import { SceltaOperatore, type Operatore } from "@/components/Operatore";
+import { SceltaOperatore, type Operatore, chiediOperatore } from "@/components/Operatore";
 import { schedaPagata } from "@/components/DopoBonifico";
 import { codiceErrore, eServeTitolare, toastErrore } from "@/lib/errori";
 import type { RicambioAtteso } from "@/lib/assistenza";
@@ -360,7 +360,7 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
   // `headers` per l'Idempotency-Key degli incassi
   async function azione(nome: string, body: Record<string, unknown>, msg: string, rilancia: string[] | ((e: unknown) => boolean) = [], headers?: Record<string, string>) {
     if (!s) return null;
-    if (!operatore) { toast.error("Scegli l'operatore (in alto)"); return null; }
+    if (!operatore) { chiediOperatore(); return null; }
     if (sporca && !(await salva(true))) return null;
     setBusy(nome);
     try {
@@ -390,7 +390,7 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
   // 15/11/2026 (piano 1.4): la recensione non si chiede con un reclamo aperto (409 «reclamo_aperto») e «inviata» solo se è partita
   async function recensione(az: "invia" | "no") {
     if (!s) return;
-    if (!operatore) { toast.error("Scegli l'operatore (in alto)"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     setBusy("recensione");
     try {
       const r = await assAzione(s.id, "recensione", { operatore, azione: az });
@@ -512,7 +512,7 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
     const x = await chiediTesto({ titolo: "Cosa si riconsegna al cliente?", etichetta: "Vuoto = si riconsegna tutto", iniziale: s.riconsegna_nota || "",
       segnaposto: "es. Si riconsegna SOLO l'hard disk con i dati: il MacBook resta a noi", ok: "Salva" });
     if (x === null) return;
-    if (!operatore) { toast.error("Scegli l'operatore (in alto)"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     try { await assModifica(s.id, { riconsegna_nota: x.trim() || null, operatore }); toast.success(x.trim() ? "Scritto nel prossimo passo" : "Si riconsegna tutto"); await ricarica(); onCambiata(); }
     catch (e) { toastErrore(e); }
   }
@@ -702,7 +702,7 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
       <RiepilogoScheda s={s} tecnici={tecnici} onVai={(d) => vaiA(d)} />
       {/* 11/11/2026 (Christian): DATI DEL CLIENTE in cima, molto evidenti (rosso = non formattare) */}
       <BannerDati s={s} ro={ro} onSalva={async (valore, nota) => {
-        if (!operatore) { toast.error("Scegli l'operatore (in alto)"); return false; }
+        if (!operatore) { chiediOperatore(); return false; }
         try { setS(await assModifica(s.id, { dati_cliente: valore, dati_cliente_nota: nota || null, operatore }));
           toast.success(valore === "importanti" ? "Segnato: DATI IMPORTANTI, non formattare" : valore ? "Segnato: si può formattare" : "Dati: non indicato"); onCambiata(); return true; }
         catch (e) { toastErrore(e); return false; }
@@ -782,7 +782,7 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
           ({s.anagrafica.spedizione_tipo_default === "ar" ? "A/R" : s.anagrafica.spedizione_tipo_default === "solo_ritorno" ? "solo ritorno" : "solo ritiro"} € {Number(s.anagrafica.spedizione_importo_default || 0) || (s.anagrafica.spedizione_tipo_default === "ar" ? 28 : 14)}).
           <span className="text-xs">Se è una spedizione combinata già addebitata su un&apos;altra scheda, ignora.</span>
           <Button size="sm" className="ml-auto" disabled={!!busy} onClick={async () => {
-            if (!operatore) { toast.error("Scegli l'operatore (in alto)"); return; }
+            if (!operatore) { chiediOperatore(); return; }
             try {
               const a = s.anagrafica!;
               await assModifica(s.id, { spedizione_tipo: a.spedizione_tipo_default, spedizione_importo: Number(a.spedizione_importo_default || 0) || (a.spedizione_tipo_default === "ar" ? 28 : 14),
@@ -833,7 +833,7 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
         {/* 26/10/2026 (62245): DUPLICA anche dalle schede chiuse e storiche (la scheda originale non cambia) */}
         {/* 01/11/2026 (63257, 63267-63269): niente più confirm() con «Annulla» che creava comunque la scheda */}
         <Button size="sm" variant="outline" title="Nuova scheda dello stesso cliente: identica oppure per un altro dispositivo" onClick={() => {
-          if (!operatore) { toast.error("Scegli l'operatore (in alto)"); return; }
+          if (!operatore) { chiediOperatore(); return; }
           setDuplica(true);
         }}><Copy />Duplica</Button>
         {duplica && <DialogoDuplica id={s.id} sigla={s.sigla} prodotto={s.prodotto} operatore={operatore} onClose={() => setDuplica(false)}
@@ -844,7 +844,7 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
         {/* 15/11/2026 (piano 2.5): «Annulla scheda» non sta più accanto a «Duplica»: è nel menu «Altro…», con motivo obbligatorio */}
         {!ro && <MenuAltro>
           <button type="button" className="flex min-h-10 w-full items-center gap-2 rounded px-2 text-left text-sm text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/40" onClick={async () => {
-            if (!admin && !operatore) { toast.error("Scegli l'operatore (in alto)"); return; }
+            if (!admin && !operatore) { chiediOperatore(); return; }
             const m = await chiediTesto({ titolo: `Annullare la scheda ${s.sigla}?`, testo: "La scheda si chiude come ANNULLATA (il server la ferma se ha incassi o documenti). Si può riaprire solo dal titolare.",
               etichetta: "Motivo dell'annullamento", obbligatorio: true, ok: "Annulla la scheda", pericolo: true });
             if (m) azione("annulla", { motivo: m }, "Scheda annullata");
@@ -930,7 +930,7 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
           onNotaInterna={(t) => set("note_interne", ((v("note_interne") as string) ? `${v("note_interne")}\n` : "") + t)}
           onStessoModello={() => setDlg({ k: "stesso" })}
           onConcordato={async () => {
-            if (!operatore) { toast.error("Scegli l'operatore (in alto)"); return; }
+            if (!operatore) { chiediOperatore(); return; }
             if (!("preventivo_righe" in b)) { toast.error("Prima modifica le voci del preventivo (alternativa / upgrade), poi premi di nuovo"); return; }
             const nota = await chiediTesto({ titolo: "Concordato con il cliente", etichetta: "Come e quando l'ha concordato il cliente?", segnaposto: "es. WhatsApp 28/10: disco da 128 GB a € 179", ok: "Salva e accetta" });
             if (nota === null) return;
@@ -1178,7 +1178,7 @@ function RiferimentiScheda({ s, v, set, ro, operatore, onApri, onCambiata, salva
     toast.success(`Spedizione combinata ${codice} (copiata): salva la scheda`);
   }
   async function altraNelPacco() {
-    if (!operatore) { toast.error("Scegli l'operatore"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     if (!comb) { toast.error("Prima crea il codice della spedizione combinata"); return; }
     // 26/10/2026 (Christian, 63228): quanti ALTRI dispositivi sono nel pacco → altrettante schede VUOTE (numeri progressivi),
     // stesso cliente e stesso pacco; modello, seriale e difetto si compilano dopo (la ricevuta si manda a scheda compilata)
@@ -1200,7 +1200,7 @@ function RiferimentiScheda({ s, v, set, ro, operatore, onApri, onCambiata, salva
   // 30/11/2026 (Christian): «📦 Impacchettato» si segna (o si toglie) con un clic, salvato subito con chi e quando
   const [impBusy, setImpBusy] = useState(false);
   async function cambiaImpacchettato() {
-    if (!operatore) { toast.error("Scegli l'operatore"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     setImpBusy(true);
     try {
       await assModifica(s.id, { impacchettato: !s.impacchettato, operatore });
@@ -1351,7 +1351,7 @@ function ComunicazioneCliente({ s, operatore, invia, togli }: { s: Scheda; opera
   const [busy, setBusy] = useState(false);
   const [inviata, setInviata] = useState<string | null>(null);
   async function manda() {
-    if (!operatore) { toast.error("Scegli l'operatore (in alto)"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     if (testo.trim().length < 3) { toast.error("Scrivi la comunicazione"); return; }
     const allegato = DOC.find(([k]) => k === documento)?.[1] || "";
     if (!(await conferma({ titolo: "Inviare al cliente?", testo: `${mail ? "Per mail" : ""}${mail && wa ? " e " : ""}${wa ? "su WhatsApp" : ""}:\n\n«${testo.trim()}»\n\n${s.lingua_doppia_effettiva ? (testoEn.trim() ? `\n\nIn inglese: «${testoEn.trim()}»` : "\n\nIn inglese: traduzione automatica") : ""}\n\n${documento ? `Insieme a: ${allegato}` : "Solo il testo, senza scheda"}`, ok: "Invia al cliente" }))) return;
@@ -1400,7 +1400,7 @@ function RicambiAttesi({ s, ro, operatore, onSalvata }: { s: Scheda; ro: boolean
   const cambiate = JSON.stringify(righe) !== JSON.stringify(s.ricambi_attesi || []);
   const setR = (i: number, k: keyof RicambioAtteso, v: string) => setRighe((x) => x.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
   async function salva() {
-    if (!operatore) { toast.error("Scegli l'operatore (in alto)"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     setBusy(true);
     try {
       await assModifica(s.id, { ricambi_attesi: righe.filter((r) => (r.cosa || "").trim() || (r.link || "").trim()), operatore });
@@ -1434,7 +1434,7 @@ function RicambiAttesi({ s, ro, operatore, onSalvata }: { s: Scheda; ro: boolean
             {!ro && r.stato === "da_ordinare" && !cambiate && (s.ricambi_attesi || [])[i] && (
               <Button size="xs" title="Mette il ricambio in coda per l'acquisto: si ordina con fattura Genius e PayPal, col riferimento a questa scheda"
                 onClick={async () => {
-                  if (!operatore) { toast.error("Scegli l'operatore (in alto)"); return; }
+                  if (!operatore) { chiediOperatore(); return; }
                   if (!(await conferma({ titolo: `Ordinare il ricambio per la ${s.sigla}?`, testo: `${r.cosa || ""}\n${r.link || ""}\n\nVa in coda per l'acquisto (fattura Genius, PayPal): il pagamento chiede l'impronta di Christian.`, ok: "🛒 Ordina" }))) return;
                   try { await fetchAPI(`/api/assistenza/schede/${s.id}/ricambi/ordina`, { method: "POST", body: JSON.stringify({ indice: i, operatore }) }); toast.success("Ordine richiesto: è in coda per l'acquisto"); await onSalvata(); }
                   catch (e) { toastErrore(e); }
@@ -1457,7 +1457,7 @@ function DaRicordare({ s, ro, operatore, onSalvata }: { s: Scheda; ro: boolean; 
   const [busy, setBusy] = useState(false);
   const cambiata = (testo.trim() || null) !== (s.promemoria || null);
   async function salva() {
-    if (!operatore) { toast.error("Scegli l'operatore (in alto)"); return; }
+    if (!operatore) { chiediOperatore(); return; }
     setBusy(true);
     try { await assModifica(s.id, { promemoria: testo.trim() || null, operatore }); toast.success(testo.trim() ? "Nota da ricordare salvata" : "Nota tolta"); await onSalvata(); }
     catch (e) { toastErrore(e); } finally { setBusy(false); }
