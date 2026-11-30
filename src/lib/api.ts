@@ -1317,7 +1317,9 @@ export async function fattModifica(id: string, body: Record<string, unknown>): P
 export async function fattElimina(id: string) { return fetchAPI(`/api/fatturazione/fatture/${id}`, { method: 'DELETE' }); }
 /** Invio allo SdI (05/10/2026): una bozza da incassare parte solo con `da_pagare: true` + scadenza (conferma esplicita) */
 export async function fattEmetti(id: string, operatore: string, daPagare?: { scadenza: string; modalita?: string }): Promise<{ ok: boolean; numero?: string | null; errore?: string | null }> {
-  return fetchAPI(`/api/fatturazione/fatture/${id}/emetti`, { method: 'POST', body: JSON.stringify(daPagare ? { operatore, da_pagare: true, ...daPagare } : { operatore }) });
+  const r = await fetchAPI(`/api/fatturazione/fatture/${id}/emetti`, { method: 'POST', body: JSON.stringify(daPagare ? { operatore, da_pagare: true, ...daPagare } : { operatore }) });
+  avvisaDocumentoEmesso();
+  return r;
 }
 export async function fattPagamento(id: string, body: { modalita?: FattModalita; data?: string; riferimento?: string; annulla?: boolean }) {
   return fetchAPI(`/api/fatturazione/fatture/${id}/pagamento`, { method: 'POST', body: JSON.stringify(body) });
@@ -1641,9 +1643,15 @@ export async function magMovimento(id: string, body: { tipo: string; quantita: n
 /** Dopo la vendita (18/10/2026): articolo che resta con pochi pezzi, esaurito o sotto scorta → da riordinare */
 export interface AvvisoScorta { prodotto_id: string; descrizione: string; codice: string | null; giacenza: number; scorta_minima: number;
   livello: 'negativo' | 'esaurito' | 'ultimo' | 'pochi' | 'sotto_scorta'; da_riordinare: number; testo: string }
+/** 30/11/2026 (Christian: «il pop-up "riconsegnato?" ci mette troppo, gli operatori si scordano»): dopo uno scontrino o una
+ * fattura emessa il pop-up globale (DopoBonifico) fa subito un controllo rapido, invece di aspettare il giro del minuto. */
+export const EVENTO_DOCUMENTO_EMESSO = 'documento:emesso';
+function avvisaDocumentoEmesso() { if (typeof window !== 'undefined') window.dispatchEvent(new Event(EVENTO_DOCUMENTO_EMESSO)); }
 export async function cassaScontrino(body: { righe: RigaCassa[]; pagamenti: PagamentoScontrino[]; codice_lotteria?: string; pos_incasso_id?: string; operatore: string; session_id?: string; attivita?: string; scheda_id?: string;
   /** incasso di un ordine cliente (/cassa?ordine=…): lo scontrino diventa acconto/saldo dell'ordine */ documento_id?: string }): Promise<Scontrino & { ordine?: { id: string; sigla: string }; avvisi_scorta?: AvvisoScorta[] }> {
-  return fetchAPI('/api/cassa/scontrini', { method: 'POST', body: JSON.stringify(body) });
+  const r = await fetchAPI('/api/cassa/scontrini', { method: 'POST', body: JSON.stringify(body) });
+  avvisaDocumentoEmesso();
+  return r;
 }
 export async function cassaScontrini(giorno = '', attivita = '') { return fetchAPI(`/api/cassa/scontrini?giorno=${giorno}&attivita=${attivita}`); }
 export async function cassaAnnulla(id: string) { return fetchAPI(`/api/cassa/scontrini/${id}/annulla`, { method: 'POST' }); }

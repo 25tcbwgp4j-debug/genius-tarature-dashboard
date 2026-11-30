@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import { Banknote, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SceltaOperatore, useOperatore } from "@/components/Operatore";
-import { fetchAPI } from "@/lib/api";
+import { fetchAPI, EVENTO_DOCUMENTO_EMESSO } from "@/lib/api";
 import { toastErrore } from "@/lib/errori";
 import { puoAggiornare } from "@/lib/polling";
 
@@ -60,7 +60,7 @@ export function DopoBonifico() {
   const carica = useCallback((forza: boolean) => {
     if (SENZA.includes(path)) return;
     // 29/10/2026: al cambio pagina al massimo una richiesta al minuto (prima ogni navigazione chiamava il backend)
-    if (!forza && Date.now() - ultimo.current < 60 * 1000) return;
+    if (!forza && Date.now() - ultimo.current < 15 * 1000) return;   // 30/11/2026: 60 → 15 s
     ultimo.current = Date.now();
     // 29/10/2026: anche le schede con fattura o scontrino EMESSI e non ancora consegnate («chiudo la scheda come…»)
     Promise.all([
@@ -87,9 +87,20 @@ export function DopoBonifico() {
       if (id) appenaPagate.current[id] = Date.now();
       carica(true);
     };
+    // 30/11/2026 (Christian): scontrino o fattura appena emessi → controllo rapido ogni 3 s per un minuto, così la domanda
+    // «riconsegnato?» compare quasi subito (prima: fino a 1-2 minuti e gli operatori si scordavano di cliccare)
+    let rapido: number | undefined;
+    const documento = () => {
+      carica(true);
+      if (rapido) window.clearInterval(rapido);
+      let giri = 0;
+      rapido = window.setInterval(() => { giri += 1; carica(true); if (giri >= 20 && rapido) { window.clearInterval(rapido); rapido = undefined; } }, 3000);
+    };
     window.addEventListener(EVENTO_DOPO_BONIFICO, ev);
     window.addEventListener(EVENTO_SCHEDA_PAGATA, pagata);
-    return () => { window.removeEventListener(EVENTO_DOPO_BONIFICO, ev); window.removeEventListener(EVENTO_SCHEDA_PAGATA, pagata); };
+    window.addEventListener(EVENTO_DOCUMENTO_EMESSO, documento);
+    return () => { window.removeEventListener(EVENTO_DOPO_BONIFICO, ev); window.removeEventListener(EVENTO_SCHEDA_PAGATA, pagata);
+      window.removeEventListener(EVENTO_DOCUMENTO_EMESSO, documento); if (rapido) window.clearInterval(rapido); };
     // solo all'avvio e sugli eventi: non a ogni cambio pagina
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -97,7 +108,7 @@ export function DopoBonifico() {
   // sulla stessa pagina → la domanda arrivava minuti dopo o mai). Ora un controllo al minuto, con la regola unica dei polling
   // (niente a scheda nascosta o di notte senza attività). «Più tardi» resta valido 30 minuti.
   useEffect(() => {
-    const t = window.setInterval(() => { if (puoAggiornare()) carica(false); }, 61 * 1000);
+    const t = window.setInterval(() => { if (puoAggiornare()) carica(false); }, 20 * 1000);   // 30/11/2026: 61 → 20 s
     return () => window.clearInterval(t);
   }, [carica]);
 
