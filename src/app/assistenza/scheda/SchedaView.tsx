@@ -632,6 +632,13 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
           {admin && <Button size="sm" variant="outline" className="ml-auto" onClick={() => setRiaperta(!riaperta)}>{riaperta ? "Blocca di nuovo" : "Riapri per modificare"}</Button>}
           {!admin && <span className="ml-auto text-xs opacity-70">Solo il titolare può riaprirla.</span>}
         </div>)}
+      {/* 30/11/2026 (Christian, 63543): «impacchettato» deve saltare all'occhio in cima alla scheda, così nessuno fa
+          reimpacchettare un dispositivo che è già nel pacco */}
+      {s.impacchettato && st !== "consegnato" && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border-2 border-red-600 bg-red-600 px-3 py-2 text-sm font-semibold text-white" data-testid="banner-impacchettato">
+          <span className="text-base">📦 GIÀ IMPACCHETTATO: non va reimpacchettato</span>
+          <span className="text-xs font-normal opacity-90">Segnato{s.impacchettato_da ? ` da ${s.impacchettato_da}` : ""}{s.impacchettato_il ? ` il ${dataOra(s.impacchettato_il)}` : ""}</span>
+        </div>)}
       {/* 15/11/2026 (Christian): «DA GESTIRE» — la nota di gestione in cima, con chi e quando; «Gestita» con esito facoltativo */}
       {s.da_gestire && (
         <div className="flex flex-wrap items-start gap-2 rounded-xl border-2 border-red-500 bg-red-50 px-3 py-2 text-sm text-red-950 dark:bg-red-950/30 dark:text-red-100" data-testid="banner-da-gestire">
