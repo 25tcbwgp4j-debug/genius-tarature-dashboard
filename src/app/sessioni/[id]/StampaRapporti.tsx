@@ -1,22 +1,31 @@
 "use client";
 
 // 03/11/2026 (Christian): «Stampa rapporti» chiede quali stampare, così per rifarne uno non si ristampano tutti.
+// 01/12/2026 (Christian): la stessa identica scelta vale per le ETICHETTE (pecette): tutte, nessuna o solo alcune.
 import { useState } from "react";
-import { Printer } from "lucide-react";
+import { Printer, Tag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export interface RapportoDaStampare { rdt: string; descrizione: string }
 
-export function StampaRapportiDialog({ rapporti, onChiudi, onStampa }: {
+const TESTI = {
+  rapporti: { titolo: "Quali rapporti vuoi stampare?", uno: "1 rapporto", tanti: "rapporti" },
+  etichette: { titolo: "Quali etichette vuoi stampare?", uno: "1 etichetta", tanti: "etichette" },
+} as const;
+
+export function StampaRapportiDialog({ rapporti, onChiudi, onStampa, cosa = "rapporti" }: {
   rapporti: RapportoDaStampare[]; onChiudi: () => void; onStampa: (rdt: string[]) => void;
+  cosa?: "rapporti" | "etichette";
 }) {
   const [scelti, setScelti] = useState<string[]>(rapporti.map((r) => r.rdt));
   const cambia = (rdt: string) => setScelti((x) => (x.includes(rdt) ? x.filter((y) => y !== rdt) : [...x, rdt]));
+  const t = TESTI[cosa];
+  const Icona = cosa === "etichette" ? Tag : Printer;
   return (
     <Dialog open onOpenChange={(aperto) => { if (!aperto) onChiudi(); }}>
       <DialogContent className="max-h-[92vh] max-w-lg overflow-y-auto">
-        <DialogHeader><DialogTitle>Quali rapporti vuoi stampare?</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{t.titolo}</DialogTitle></DialogHeader>
         <div className="flex gap-3 text-sm">
           <button type="button" className="underline" onClick={() => setScelti(rapporti.map((r) => r.rdt))}>Tutti</button>
           <button type="button" className="underline" onClick={() => setScelti([])}>Nessuno</button>
@@ -33,7 +42,7 @@ export function StampaRapportiDialog({ rapporti, onChiudi, onStampa }: {
         <DialogFooter>
           <Button variant="outline" onClick={onChiudi}>Annulla</Button>
           <Button disabled={!scelti.length} onClick={() => onStampa(scelti.length === rapporti.length ? [] : scelti)}>
-            <Printer className="size-4" /> Stampa {scelti.length === 1 ? "1 rapporto" : `${scelti.length} rapporti`}
+            <Icona className="size-4" /> Stampa {scelti.length === 1 ? t.uno : `${scelti.length} ${t.tanti}`}
           </Button>
         </DialogFooter>
       </DialogContent>

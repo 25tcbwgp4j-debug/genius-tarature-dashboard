@@ -418,9 +418,10 @@ export function getSessionReportsZipUrl(sessionId: string, rdt?: string[]): stri
   return `${API_PROXY}/api/sessions/${sessionId}/reports-zip${rdt?.length ? `?rdt=${rdt.join(",")}` : ""}`;
 }
 
-export function getLabelsPdfUrl(sessionId: string, fmt: "default" | "brother_ql710" = "default"): string {
+// 01/12/2026: rdt = solo le etichette di questi rapporti (vuoto = tutte)
+export function getLabelsPdfUrl(sessionId: string, fmt: "default" | "brother_ql710" = "default", rdt?: string[]): string {
   const ts = Date.now();
-  const params = fmt === "default" ? `?t=${ts}` : `?fmt=${fmt}&t=${ts}`;
+  const params = (fmt === "default" ? `?t=${ts}` : `?fmt=${fmt}&t=${ts}`) + (rdt?.length ? `&rdt=${rdt.join(",")}` : "");
   return `${API_PROXY}/api/sessions/${sessionId}/labels-pdf${params}`;
 }
 

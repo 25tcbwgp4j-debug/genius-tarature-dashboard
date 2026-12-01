@@ -259,6 +259,8 @@ export default function SessionDetail() {
   }, []);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [sceltaRapporti, setSceltaRapporti] = useState(false);
+  // 01/12/2026 (Christian): anche le etichette si scelgono (tutte o solo alcune), come i rapporti
+  const [sceltaEtichette, setSceltaEtichette] = useState(false);
   // Pro forma (documento PF n/AAAA): dialog di preparazione; se aperto da PROFORMA EMAIL/WHATSAPP
   // dopo la creazione si riapre l'anteprima di invio su quel canale
   const [dialogPf, setDialogPf] = useState(false);
@@ -435,8 +437,8 @@ export default function SessionDetail() {
   };
 
   // Apre il PDF etichette (50x22mm per strumento) in una nuova tab per stampa (ripiego)
-  const openLabelsPdf = () => {
-    window.open(getLabelsPdfUrl(sessionId), "_blank");
+  const openLabelsPdf = (rdt?: string[]) => {
+    window.open(getLabelsPdfUrl(sessionId, "default", rdt), "_blank");
   };
 
   // Stato dell'agente di stampa (Mac del banco): controllato all'apertura e ogni minuto
@@ -465,13 +467,14 @@ export default function SessionDetail() {
   };
 
   const stampaDiretta = async (tipo: "etichette" | "ricevuta" | "rapporti", rdt?: string[]) => {
-    if (tipo === "etichette" && etichetteBloccate()) return;
+    // etichette scelte una per una: hanno già il rapporto, escono complete anche se altri strumenti non l'hanno ancora
+    if (tipo === "etichette" && !rdt?.length && etichetteBloccate()) return;
     setActionLoading("stampa_" + tipo);
     try {
       const r = await stampaSessione(sessionId, tipo, rdt);
       setAgenteStampa(r.agente_attivo);
       if (r.agente_attivo) {
-        toast.success(tipo === "etichette" ? "Etichette mandate alla stampante Brother"
+        toast.success(tipo === "etichette" ? (rdt?.length === 1 ? `Etichetta ${rdt[0]} mandata alla stampante Brother` : "Etichette mandate alla stampante Brother")
           : tipo === "rapporti" ? (rdt?.length === 1 ? `Rapporto ${rdt[0]} mandato in stampa sulla stampante A4 del banco` : "Rapporti mandati in stampa sulla stampante A4 del banco (uno per strumento)")
           : `Ricevuta mandata in stampa (${r.copie} copie)`);
       } else if (tipo === "rapporti") {
@@ -479,7 +482,7 @@ export default function SessionDetail() {
         window.location.href = getSessionReportsZipUrl(sessionId, rdt);
       } else {
         toast.warning("Agente di stampa del banco spento: apro il PDF da stampare a mano. Il lavoro resta in coda 15 minuti.", { duration: 8000 });
-        if (tipo === "etichette") openLabelsPdf(); else openReceiptPdf();
+        if (tipo === "etichette") openLabelsPdf(rdt); else openReceiptPdf();
       }
     } catch (e) {
       if (tipo === "rapporti") { toast.error("Stampa dei rapporti non riuscita: " + (e as Error).message); return; }
@@ -489,7 +492,7 @@ export default function SessionDetail() {
         return;
       }
       toast.error("Stampa non riuscita: " + (e as Error).message + " — apro il PDF");
-      if (tipo === "etichette") openLabelsPdf(); else openReceiptPdf();
+      if (tipo === "etichette") openLabelsPdf(rdt); else openReceiptPdf();
     } finally {
       setActionLoading(null);
     }
@@ -937,12 +940,17 @@ export default function SessionDetail() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => stampaDiretta("etichette")}
+              onClick={() => {
+                // come «Stampa rapporti»: con più strumenti si sceglie quali etichette stampare
+                if (rapportiStampabili.length > 1) setSceltaEtichette(true);
+                else if (rapportiStampabili.length === 1) stampaDiretta("etichette", rapportiPronti ? undefined : [rapportiStampabili[0].rdt]);
+                else etichetteBloccate();
+              }}
               disabled={actionLoading === "stampa_etichette"}
               className={`min-w-0 flex-1 rounded-r-none ${rapportiPronti
                 ? "bg-teal-50 text-teal-700 border-teal-200 hover:bg-teal-100"
                 : "bg-gray-50 text-gray-500 border-dashed border-gray-300 hover:bg-gray-100"}`}
-              title={rapportiPronti ? "Stampa subito le etichette 50x22mm sulla Brother QL-700 (agente di stampa del banco)" : MSG_ETICHETTE}
+              title={rapportiPronti ? "Scegli quali etichette 50x22mm stampare sulla Brother QL-700 (agente di stampa del banco)" : MSG_ETICHETTE}
             >
               {actionLoading === "stampa_etichette" ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : rapportiPronti ? <Tag className="w-4 h-4 mr-1" /> : <Lock className="w-4 h-4 mr-1" />}
               <span className="truncate">{rapportiPronti ? "Stampa etichette" : "Etichette: prima i rapporti"}</span>
@@ -1431,6 +1439,14 @@ export default function SessionDetail() {
                         <Printer className="w-4 h-4" />
                       </Button>
                     )}
+                    {/* 01/12/2026: ristampa della sola etichetta di questo strumento */}
+                    {inst.rdt_number && inst.rdt_generated !== false && !inst.external_processing && (
+                      <Button variant="ghost" size="sm" disabled={actionLoading === "stampa_etichette"}
+                        title={`Stampa solo l'etichetta ${inst.rdt_number}`} aria-label={`Stampa solo l'etichetta ${inst.rdt_number}`}
+                        onClick={() => stampaDiretta("etichette", [inst.rdt_number])}>
+                        <Tag className="w-4 h-4" />
+                      </Button>
+                    )}
                     {/* «Aggiungi foto» (15/10/2026): altra foto dello stesso strumento → dati riletti e corretti */}
                     {!inst.rdt_number && !inst.rdt_generated && session.status !== "completata" && (
                       <AggiungiFotoStrumento instrumentId={inst.id} nFoto={(inst.photo_urls || []).length} onAggiornato={loadSession} />
@@ -1529,6 +1545,14 @@ export default function SessionDetail() {
         </div>
       )}
 
+      {sceltaEtichette && (
+        <StampaRapportiDialog cosa="etichette" rapporti={rapportiStampabili} onChiudi={() => setSceltaEtichette(false)}
+          onStampa={(rdt) => {
+            setSceltaEtichette(false);
+            // «tutte» con qualche strumento ancora senza rapporto = tutte quelle che il rapporto ce l'hanno
+            stampaDiretta("etichette", rdt.length ? rdt : rapportiPronti ? undefined : rapportiStampabili.map((r) => r.rdt));
+          }} />
+      )}
       {sceltaRapporti && (
         <StampaRapportiDialog rapporti={rapportiStampabili} onChiudi={() => setSceltaRapporti(false)}
           onStampa={(rdt) => { setSceltaRapporti(false); stampaDiretta("rapporti", rdt.length ? rdt : undefined); }} />
