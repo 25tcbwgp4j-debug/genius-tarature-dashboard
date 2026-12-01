@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { chiediTesto, conferma } from "@/components/Conferma";
 import { Button } from "@/components/ui/button";
+import { FirmaPenna } from "./FirmaPenna";
 import { SceltaOperatore, type Operatore, chiediOperatore } from "@/components/Operatore";
 import { schedaPagata } from "@/components/DopoBonifico";
 import { codiceErrore, eServeTitolare, toastErrore } from "@/lib/errori";
@@ -851,6 +852,8 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
           }}><Trash2 className="size-4" />Annulla scheda…</button>
         </MenuAltro>}
       </div>
+      {/* 01/12/2026 (Christian): firma del cliente con la penna sulla Wacom (Impostazioni: prova / attiva) */}
+      {cfg?.firma_penna && cfg.firma_penna !== "spento" && <FirmaPenna sid={s.id} />}
 
       {/* 15/11/2026 (piano 2.3): LE QUATTRO LINGUETTE */}
       <Linguette tab={tab} setTab={setTab} info={{

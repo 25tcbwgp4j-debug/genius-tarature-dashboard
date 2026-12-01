@@ -174,7 +174,9 @@ export interface ConfigAssistenza { operatori_abilitati: boolean; numerazione_li
   famiglie: { codice: string; etichetta: string }[]; tecnici: { codice: string; nome: string; attivo: boolean }[]; spedizione_default: { ar?: number };
   prodotti?: GruppoProdotti[]; riparazione_stati?: { codice: string; etichetta: string }[]; canali_risposta?: { codice: string; etichetta: string }[];
   /** 01/11/2026: commissione PayPal a carico del cliente (dal backend, paypal_commissione: 3,40% + 0,35 €) */
-  paypal_fee?: PaypalFee }
+  paypal_fee?: PaypalFee;
+  /** 01/12/2026: firma del cliente con la penna sulla Wacom (spento · prova · attivo) */
+  firma_penna?: ModalitaFirma }
 export { lordoPaypal, type PaypalFee } from "./paypal-commissione";
 import type { PaypalFee } from "./paypal-commissione";
 export interface VoceListino { id: string; label: string; intervention: string; price: number | null; is_shipping: boolean }
@@ -191,7 +193,7 @@ export interface Esito { programmato?: string; prova?: boolean; mail?: string; w
 const j = (body: unknown) => ({ method: "POST", body: JSON.stringify(body) });
 
 export const assConfig = (): Promise<ConfigAssistenza> => fetchAPI("/api/assistenza/config");
-export const assSetConfig = (b: { operatori_abilitati: boolean }): Promise<ConfigAssistenza> => fetchAPI("/api/assistenza/config", { method: "PATCH", body: JSON.stringify(b) });
+export const assSetConfig = (b: { operatori_abilitati?: boolean; firma_penna?: ModalitaFirma }): Promise<ConfigAssistenza> => fetchAPI("/api/assistenza/config", { method: "PATCH", body: JSON.stringify(b) });
 export const assCruscotto = (): Promise<{ fasi: FaseCruscotto[]; gruppi?: GruppoCruscotto[]; sotto_in_riga?: Record<string, string[]>; tecnici: { codice: string; nome: string }[]; richieste_nuove?: number;
   novita?: { id: string; sigla: string; cliente: string | null; prodotto: string | null; tipo: "accettato" | "rifiutato"; il: string; canale: string | null; richiesta: string | null }[];
   avvisi?: AvvisoDashboard[]; notifiche?: NotificaGestire[]; per_tecnico?: CaricoTecnico[] }> => fetchAPI("/api/assistenza/cruscotto");
@@ -430,3 +432,22 @@ export function documentoDaConvertire(s: Scheda): { id: string; sigla: string; u
   if (!proforma && !ordine) return null;
   return { id: d.id, sigla: d.sigla, url: proforma ? `/proforma?id=${d.id}` : `/ordini?id=${d.id}`, proforma };
 }
+
+
+// ---------------------------------------------------------------------------
+// 01/12/2026 (Christian): FIRMA DEL CLIENTE CON LA PENNA (Wacom One sull'iMac SX)
+export type ModalitaFirma = "spento" | "prova" | "attivo";
+export type TipoFirma = "accettazione" | "ritiro" | "riconsegna";
+export interface FirmaPenna { id: string; tipo: TipoFirma; firmato_il: string; operatore: string | null; modalita: "prova" | "attivo" }
+export interface FirmeScheda { modalita: ModalitaFirma; firme: FirmaPenna[]; tipi: { tipo: TipoFirma; titolo: string }[] }
+export interface DatiFirma { modalita: ModalitaFirma; tipo: TipoFirma; titolo: string; sigla: string; cliente: string; prodotto: string;
+  seriale: string; dichiarazione: string[]; opencore: string | null }
+export const assFirme = (sid: string): Promise<FirmeScheda> => fetchAPI(`/api/assistenza/schede/${sid}/firme`);
+export const assFirmaDati = (sid: string, tipo: TipoFirma): Promise<DatiFirma> => fetchAPI(`/api/assistenza/schede/${sid}/firme/${tipo}/dati`);
+export const assFirmaSalva = (sid: string, b: { tipo: TipoFirma; immagine: string; punti: number; larghezza: number; altezza: number;
+  operatore?: string; dispositivo?: string }): Promise<{ id: string; tipo: TipoFirma; firmato_il: string; modalita: string; sigla: string }> =>
+  fetchAPI(`/api/assistenza/schede/${sid}/firme`, { method: "POST", body: JSON.stringify(b) });
+export const assFirmaAnnulla = (sid: string, fid: string): Promise<{ ok: boolean }> =>
+  fetchAPI(`/api/assistenza/schede/${sid}/firme/${fid}`, { method: "DELETE" });
+/** documento PDF dove compare ciascuna firma (per «Vedi»). */
+export const DOC_FIRMA: Record<TipoFirma, DocPdf> = { accettazione: "ricevuta", ritiro: "pronto", riconsegna: "riconsegna" };
