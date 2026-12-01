@@ -10,13 +10,14 @@
 import { chiediTesto, conferma } from "@/components/Conferma";
 import { useState } from "react";
 import { toast } from "sonner";
-import { BookText, ChevronDown, ChevronRight, Copy, ListPlus, Plus, Search, Send, Sparkles, Trash2, Truck, X } from "lucide-react";
+import { BookText, ChevronDown, ChevronRight, Copy, ListPlus, Package, Plus, Search, Send, Sparkles, Trash2, Truck, X } from "lucide-react";
+import { CercaArticolo, type ArticoloScelto } from "@/components/CercaArticolo";
 import { Button } from "@/components/ui/button";
 import { toastErrore } from "@/lib/errori";
 import {
   assPreventivi, assTesti, dataOra, eur, SPEDIZIONI, type Combo, type Scheda, type SchedaBreve, type TestoStandard, type VoceProposta, type ApparecchioAttuale } from "@/lib/assistenza";
 import {
-  blocchi, blocco, ipotesiDelBlocco, NOTE_RECUPERO, nuovoOpt, parseEstimate, rowTotal, scegliIpotesi, totaleConSpedizione, type EstimateLine,
+  blocchi, blocco, conQuantita, eArticolo, ipotesiDelBlocco, NOTE_RECUPERO, nuovoOpt, parseEstimate, rowTotal, scegliIpotesi, totaleConSpedizione, type EstimateLine,
 } from "@/lib/assistenza-preventivo";
 import { Campo, Pill, Scelta, Sezione, area, campo } from "./ui";
 import { VociPreventivo } from "./VociPreventivo";
@@ -98,6 +99,26 @@ export function Preventivo({ s, attuale, bz, setBz, ro, onInvia, onNotaInterna, 
       return [...r, { ...riga, opt: nuovoOpt(r, b), on: alt.length === 0, agg: false }];
     });
   }
+  // 01/12/2026 (Christian): ARTICOLO DI MAGAZZINO (mouse, tastiera, cavo, alimentatore) scansionato come allo scontrino →
+  // voce fissa del blocco attivo con prezzo di vendita IVA compresa e pezzi. Lo stesso articolo letto di nuovo = un pezzo in più.
+  // Accettato il preventivo esce dalla giacenza; rifiutato, annullato o tolto rientra (una volta sola, lo fa il server).
+  function aggiungiArticolo(a: ArticoloScelto) {
+    if (!a.prodotto_id) { toast.error("Non è un articolo del magazzino: usa «Voce fissa» per scriverlo a mano"); return; }
+    if (a.serializzato) { toast.error(`«${a.descrizione}» ha il numero di serie (pezzo unico): si vende dalla Cassa, non dal preventivo`); return; }
+    const b = bloccoAttivo;
+    const i = righe.findIndex((x) => blocco(x) === b && x.prodotto_id === a.prodotto_id && x.opt == null);
+    if (i >= 0) {
+      setRighe((r) => r.map((x, j) => (j === i ? conQuantita(x, (x.qta ?? 1) + 1) : x)));
+      toast.success(`${a.descrizione}: un pezzo in più (${(righe[i].qta ?? 1) + 1})`);
+      return;
+    }
+    const pu = a.prezzo_ivato != null && Number.isFinite(a.prezzo_ivato) ? Math.round(a.prezzo_ivato * 100) / 100 : null;
+    setRighe((r) => [...r, { t: a.descrizione.toUpperCase(), p: pu ?? "", pu, qta: 1, prodotto_id: a.prodotto_id, codice: a.barcode || a.codice || null,
+      opt: null, on: false, b }]);
+    const giac = a.gestisce_giacenza && a.giacenza != null ? ` · in magazzino ${a.giacenza}` : "";
+    if (a.gestisce_giacenza && a.giacenza != null && a.giacenza <= 0) toast.warning(`«${a.descrizione}» risulta esaurito in magazzino (giacenza ${a.giacenza})`);
+    else toast.success(`Aggiunto «${a.descrizione}» ${pu != null ? eur(pu) : "(scrivi il prezzo)"}${giac}`);
+  }
   function nuovoBlocco() {
     const b = Math.max(...bb) + 1;
     setBloccoAttivo(b);
@@ -146,7 +167,7 @@ export function Preventivo({ s, attuale, bz, setBz, ro, onInvia, onNotaInterna, 
           <input type="checkbox" disabled={ro}
             checked={bz.imponibile ?? s.collegamenti?.preventivo_imponibile_cliente ?? false}
             onChange={(e) => setBz((b) => ({ ...b, imponibile: e.target.checked }))} />
-          Mostra anche l'importo imponibile + IVA (es. € 368 → € 301,64 + IVA)
+          Mostra anche l&apos;importo imponibile + IVA (es. € 368 → € 301,64 + IVA)
           {s.collegamenti?.preventivo_imponibile_cliente && <span className="rounded bg-amber-100 px-1.5 text-xs text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">sempre attivo per questo cliente</span>}
         </label>
 
@@ -173,6 +194,15 @@ export function Preventivo({ s, attuale, bz, setBz, ro, onInvia, onNotaInterna, 
             {accettato && <Button size="sm" variant="outline" onClick={nuovoBlocco} title="Dopo l'accettazione: es. riparata la logica, trovata la batteria da sostituire"><Plus />Preventivo aggiuntivo</Button>}
             {!ro && onConcordato && <Button size="sm" variant="outline" className="border-emerald-400 text-emerald-800" onClick={onConcordato}
               title="Hai cambiato le voci (alternativa, upgrade, prezzo diverso) e il cliente le ha già approvate, anche a voce o su WhatsApp: si salva e il preventivo resta/diventa ACCETTATO">✏️ Alternativa / upgrade concordato col cliente</Button>}
+          </div>
+        )}
+
+        {/* 01/12/2026 (Christian): articolo che abbiamo in vendita, col lettore dei codici a barre come allo scontrino */}
+        {!ro && (
+          <div className="rounded-xl border-2 border-dashed border-teal-300 p-3 dark:border-teal-800" data-testid="preventivo-articolo-magazzino">
+            <div className="mb-1.5 flex flex-wrap items-center gap-2 text-sm font-semibold"><Package className="size-5 text-teal-600" />Aggiungi articolo di magazzino
+              <span className="text-xs font-normal text-muted-foreground">mouse, tastiera, cavo, alimentatore… — se il preventivo viene accettato si scarica dal magazzino</span></div>
+            <CercaArticolo onScelto={aggiungiArticolo} placeholder="Spara il codice a barre o cerca l'articolo (nome, codice)…" />
           </div>
         )}
 
@@ -336,6 +366,12 @@ function Riga({ r, i, ro, upd, togli, etichetta }: { r: EstimateLine; i: number;
       <div className="flex items-start gap-1.5">
         {etichetta && <span className="mt-2.5 w-16 shrink-0 text-[11px] text-muted-foreground">{etichetta}</span>}
         <textarea className={`${area} min-h-9 flex-1 resize-y [field-sizing:content]`} rows={Math.max(1, Math.ceil(r.t.length / 70))} disabled={ro} value={r.t} placeholder="Descrizione della voce" onChange={(e) => upd(i, "t", e.target.value)} />
+        {/* 01/12/2026: articolo di magazzino → pezzi (il prezzo della riga = prezzo del pezzo × pezzi) */}
+        {eArticolo(r) && (
+          <label className="flex w-16 shrink-0 flex-col text-[10px] text-muted-foreground" title="Pezzi">pz
+            <input className={`${campo} h-8 text-center font-semibold tabular-nums`} disabled={ro} type="number" min={1} max={99} value={r.qta ?? 1}
+              onChange={(e) => { const n = conQuantita(r, Number(e.target.value)); upd(i, "qta", n.qta); upd(i, "p", n.p); }} /></label>
+        )}
         <div className="relative w-24 shrink-0">
           <span className="pointer-events-none absolute left-2 top-2 text-sm text-muted-foreground">€</span>
           <input className={`${campo} pl-5 text-right font-semibold tabular-nums`} disabled={ro} inputMode="decimal" value={r.p ?? ""} onChange={(e) => upd(i, "p", e.target.value.replace(",", "."))} />
@@ -343,6 +379,10 @@ function Riga({ r, i, ro, upd, togli, etichetta }: { r: EstimateLine; i: number;
         {!ro && <button type="button" title="Togli la voce" className="mt-1.5 rounded p-1 text-muted-foreground hover:bg-muted hover:text-red-600" onClick={() => togli(i)}><Trash2 className="size-4" /></button>}
       </div>
       <div className={`flex flex-wrap items-center justify-end gap-2 text-xs text-muted-foreground ${etichetta ? "pl-[70px]" : ""}`}>
+        {eArticolo(r) && (
+          <span className="mr-auto rounded bg-teal-100 px-1.5 py-0.5 font-medium text-teal-900 dark:bg-teal-900/40 dark:text-teal-100" data-testid="riga-articolo">
+            📦 Articolo di magazzino{r.codice ? ` · ${r.codice}` : ""}{r.pu != null ? ` · ${eur(r.pu)} al pezzo` : ""} · si scarica se accettato</span>
+        )}
         <select className="h-7 rounded border bg-background px-1" disabled={ro} value={r.nota || ""} onChange={(e) => upd(i, "nota", e.target.value || null)}>
           <option value="">recupero dati: —</option>{NOTE_RECUPERO.map((n) => <option key={n} value={n}>{n}</option>)}</select>
         <label className="flex items-center gap-1" title="Prezzo barrato: «scontato da € …» (non si somma)">scontato da €

@@ -24,6 +24,20 @@ export type EstimateLine = {
   agg?: boolean             // ipotesi AGGIUNGIBILE: si somma all'ipotesi scelta (es. solo recupero backup)
   voce_id?: string          // voce di preventivo da cui viene
   acc?: boolean             // 28/10/2026: voce di un preventivo già accettato (le voci nuove vanno nell'aggiuntivo)
+  // 01/12/2026 (Christian): ARTICOLO DI MAGAZZINO scansionato nel preventivo. `p` resta il prezzo della RIGA (= pu × qta):
+  // accettato il preventivo esce dalla giacenza (una volta sola), rifiutato o tolto rientra (backend assistenza_magazzino)
+  prodotto_id?: string | null
+  codice?: string | null    // codice a barre / codice articolo letto
+  qta?: number              // pezzi (1-99)
+  pu?: number | null        // prezzo di vendita del singolo pezzo, IVA compresa
+}
+
+/** 01/12/2026: la riga è un articolo di magazzino (mouse, cavo, alimentatore…) */
+export const eArticolo = (r: EstimateLine) => !!r.prodotto_id
+/** 01/12/2026: cambia i pezzi di un articolo ricalcolando il prezzo della riga dal prezzo unitario */
+export const conQuantita = (r: EstimateLine, q: number): EstimateLine => {
+  const qta = Math.max(1, Math.min(99, Math.round(q) || 1))
+  return { ...r, qta, p: r.pu != null ? Math.round(r.pu * qta * 100) / 100 : r.p }
 }
 
 export const num = (v: unknown): number => {
@@ -60,6 +74,7 @@ export const totalWith = (lines: EstimateLine[], opt: number): number => {
 export function estimateText(lines: EstimateLine[]): string {
   const one = (r: EstimateLine) => {
     let s = r.t
+    if (r.prodotto_id && (r.qta ?? 1) > 1) s += ` (${r.qta} PZ)`   // 01/12/2026: come il backend (testo_riga)
     if (r.p !== '' && r.p != null) s += ` € ${r.p}`
     if (r.iva) s += '+IVA'
     if (r.listino) s += ` (scontato da € ${r.listino})`

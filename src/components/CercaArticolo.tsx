@@ -1,6 +1,6 @@
 "use client";
 
-// Ricerca articolo unica (fattura, cassa del giorno): cerca per descrizione, codice o codice a barre nel
+// Ricerca articolo unica (fattura, cassa del giorno, dal 01/12/2026 anche il preventivo della scheda di assistenza): cerca per descrizione, codice o codice a barre nel
 // MAGAZZINO e nel LISTINO di fatturazione (tarature, assistenza, spedizioni…). Con la pistola dei codici a
 // barre il codice arriva seguito da Invio: se corrisponde a un prodotto lo aggiunge subito.
 
@@ -10,7 +10,15 @@ import { Input } from "@/components/ui/input";
 import { magPerCodice, magProdotti, type Prodotto } from "@/lib/api";
 import { BadgeAttivita, useAttivita, type Attivita } from "@/components/attivita";
 
-export interface ArticoloScelto { descrizione: string; prezzo_ivato: number | null; aliquota: number; prodotto_id?: string | null; codice?: string | null }
+export interface ArticoloScelto { descrizione: string; prezzo_ivato: number | null; aliquota: number; prodotto_id?: string | null; codice?: string | null;
+  /** 01/12/2026: dati del magazzino per chi li usa (preventivo della scheda): codice a barre, giacenza, pezzo col seriale */
+  barcode?: string | null; giacenza?: number | null; gestisce_giacenza?: boolean; serializzato?: boolean }
+
+/** 01/12/2026: un articolo del magazzino come scelta (una sola regola per scanner e clic sull'elenco). */
+const daProdotto = (p: Prodotto): ArticoloScelto => ({
+  descrizione: p.descrizione, prezzo_ivato: Number(p.prezzo), aliquota: Number(p.aliquota), prodotto_id: p.id, codice: p.codice,
+  barcode: p.barcode, giacenza: p.giacenza != null ? Number(p.giacenza) : null, gestisce_giacenza: !!p.gestisce_giacenza,
+  serializzato: !!(p.serializzato || p.pezzo) });
 export interface VoceListino { codice?: string | null; descrizione: string; prezzo_ivato: number | null; aliquota: number; gruppo?: string; attivita?: string | null }
 
 // prima le voci della divisione scelta, poi quelle senza divisione, in fondo quelle dell'altra (con il badge):
@@ -71,11 +79,11 @@ export function CercaArticolo({ onScelto, listino = [], placeholder = "Cerca art
     if (/^[0-9A-Za-z/()-]{6,}$/.test(c) && !c.includes(" ")) {
       try {
         const p = await magPerCodice(c);
-        scegli({ descrizione: p.descrizione, prezzo_ivato: Number(p.prezzo), aliquota: Number(p.aliquota), prodotto_id: p.id, codice: p.codice });
+        scegli(daProdotto(p));
         return;
       } catch { /* non è un codice: resta la ricerca per testo */ }
     }
-    const primo = dalMagazzino[0] ? { descrizione: dalMagazzino[0].descrizione, prezzo_ivato: Number(dalMagazzino[0].prezzo), aliquota: Number(dalMagazzino[0].aliquota), prodotto_id: dalMagazzino[0].id }
+    const primo = dalMagazzino[0] ? daProdotto(dalMagazzino[0])
       : dalListino[0] ? { descrizione: dalListino[0].descrizione, prezzo_ivato: dalListino[0].prezzo_ivato, aliquota: dalListino[0].aliquota } : null;
     // scelta automatica solo se i risultati sono quelli della parola scritta ADESSO (non della ricerca precedente)
     if (primo && aggiornati && dalMagazzino.length + dalListino.length === 1) scegli(primo);
@@ -93,7 +101,7 @@ export function CercaArticolo({ onScelto, listino = [], placeholder = "Cerca art
           {dalMagazzino.length > 0 && <div className="px-2 pt-2 text-[10px] font-semibold uppercase text-muted-foreground">Magazzino</div>}
           {dalMagazzino.map((p) => (
             <button key={p.id} type="button" className="flex w-full items-center justify-between gap-2 px-2 py-1.5 text-left hover:bg-muted"
-              onClick={() => scegli({ descrizione: p.descrizione, prezzo_ivato: Number(p.prezzo), aliquota: Number(p.aliquota), prodotto_id: p.id, codice: p.codice })}>
+              onClick={() => scegli(daProdotto(p))}>
               <span className="truncate">{p.descrizione}{p.barcode ? <span className="ml-1 text-xs text-muted-foreground">{p.barcode}</span> : null}
                 {p.attivita && p.attivita !== att ? <BadgeAttivita a={p.attivita} className="ml-1" /> : null}</span>
               <span className="shrink-0 tabular-nums">{eur(Number(p.prezzo))}{p.gestisce_giacenza ? <span className="ml-1 text-xs text-muted-foreground">({Number(p.giacenza)} pz)</span> : null}</span>
