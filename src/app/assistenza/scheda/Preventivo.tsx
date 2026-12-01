@@ -104,7 +104,9 @@ export function Preventivo({ s, attuale, bz, setBz, ro, onInvia, onNotaInterna, 
   // Accettato il preventivo esce dalla giacenza; rifiutato, annullato o tolto rientra (una volta sola, lo fa il server).
   function aggiungiArticolo(a: ArticoloScelto) {
     if (!a.prodotto_id) { toast.error("Non è un articolo del magazzino: usa «Voce fissa» per scriverlo a mano"); return; }
-    if (a.serializzato) { toast.error(`«${a.descrizione}» ha il numero di serie (pezzo unico): si vende dalla Cassa, non dal preventivo`); return; }
+    // 01/12/2026 (Christian, mouse Logitech M185 bloccato): come in Cassa, anche gli articoli col seriale (mouse, cuffie,
+    // custodie…) si aggiungono a quantità; restano alla Cassa solo usati e ricondizionati in regime del margine.
+    if (a.margine) { toast.error(`«${a.descrizione}» è un usato/ricondizionato in regime del margine: si vende dalla Cassa, non dal preventivo`); return; }
     const b = bloccoAttivo;
     const i = righe.findIndex((x) => blocco(x) === b && x.prodotto_id === a.prodotto_id && x.opt == null);
     if (i >= 0) {

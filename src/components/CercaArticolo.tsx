@@ -12,13 +12,16 @@ import { BadgeAttivita, useAttivita, type Attivita } from "@/components/attivita
 
 export interface ArticoloScelto { descrizione: string; prezzo_ivato: number | null; aliquota: number; prodotto_id?: string | null; codice?: string | null;
   /** 01/12/2026: dati del magazzino per chi li usa (preventivo della scheda): codice a barre, giacenza, pezzo col seriale */
-  barcode?: string | null; giacenza?: number | null; gestisce_giacenza?: boolean; serializzato?: boolean }
+  barcode?: string | null; giacenza?: number | null; gestisce_giacenza?: boolean; serializzato?: boolean;
+  /** 01/12/2026: usato/ricondizionato in regime del margine (iPhone, Mac del magazzino usato): si vende solo dalla Cassa */
+  margine?: boolean }
 
 /** 01/12/2026: un articolo del magazzino come scelta (una sola regola per scanner e clic sull'elenco). */
 const daProdotto = (p: Prodotto): ArticoloScelto => ({
   descrizione: p.descrizione, prezzo_ivato: Number(p.prezzo), aliquota: Number(p.aliquota), prodotto_id: p.id, codice: p.codice,
   barcode: p.barcode, giacenza: p.giacenza != null ? Number(p.giacenza) : null, gestisce_giacenza: !!p.gestisce_giacenza,
-  serializzato: !!(p.serializzato || p.pezzo) });
+  serializzato: !!(p.serializzato || p.pezzo),
+  margine: p.regime_iva === "margine" || p.categoria_merce === "usato_margine" || p.categoria_merce === "ricondizionato" });
 export interface VoceListino { codice?: string | null; descrizione: string; prezzo_ivato: number | null; aliquota: number; gruppo?: string; attivita?: string | null }
 
 // prima le voci della divisione scelta, poi quelle senza divisione, in fondo quelle dell'altra (con il badge):
