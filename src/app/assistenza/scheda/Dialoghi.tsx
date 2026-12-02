@@ -161,6 +161,8 @@ export function DialogoInvio({ s, tipo, onClose, onInvia, admin = false }: { s: 
   const [mail, setMail] = useState(true);
   const [wa, setWa] = useState(!s.cliente_no_whatsapp);   // 26/10/2026: cliente «niente WhatsApp» → spenta
   const [nota, setNota] = useState("");
+  // 02/12/2026 (Christian, 63603): insieme al preventivo si può chiedere se il recupero dei dati è fondamentale
+  const [chiediDati, setChiediDati] = useState(false);
   const [busy, setBusy] = useState(false);
   const [fatto, setFatto] = useState<Esito | null>(null);
   const conNota = tipo === "aggiornamento" || tipo === "aggiornamento_riparazione";
@@ -174,6 +176,7 @@ export function DialogoInvio({ s, tipo, onClose, onInvia, admin = false }: { s: 
     setBusy(true);
     try {
       const r = await onInvia({ invia_mail: mail, invia_wa: wa, nota, ...(programma ? { programma_il: programma } : {}),
+        ...(chiediDati && programmabile ? { chiedi_dati: true } : {}),
         ...(forza ? { forza_testi: true, motivo_testi: motivoTesti.trim() } : {}) });
       // 29/11/2026 (Christian): tutto partito → si chiude da sola (resta il toast); altrimenti resta aperta con cosa non è partito
       if (r) { if (esitoTuttoOk(r)) { onClose(); return; } setFatto(r); setProblemi(null); }
@@ -212,6 +215,12 @@ export function DialogoInvio({ s, tipo, onClose, onInvia, admin = false }: { s: 
             <textarea className={area} rows={2} autoFocus value={nota} onChange={(e) => setNota(e.target.value)}
               placeholder={tipo === "aggiornamento" ? "es. TROVA IL MIO IPHONE ATTIVO DA DISABILITARE" : "es. il ricambio arriva giovedì, la riparazione sarà pronta venerdì"} /></Campo>}
           <Anteprima s={s} corpo={{ tipo, nota }} />
+          {programmabile && !s.dati_cliente && (
+            <label className="flex items-start gap-2 rounded-lg border border-sky-300 bg-sky-50 p-2 text-sm dark:bg-sky-950/30" data-testid="chiedi-dati-preventivo">
+              <input type="checkbox" className="mt-0.5" checked={chiediDati} onChange={(e) => setChiediDati(e.target.checked)} />
+              <span>💾 Chiedi anche se il <b>recupero dei dati è fondamentale</b> oppure si può formattare
+                {s.dati_cliente_chiesto_il && <span className="block text-xs text-muted-foreground">già chiesto il {dataOra(s.dati_cliente_chiesto_il)}</span>}</span>
+            </label>)}
           <Canali mail={mail} wa={wa} setMail={setMail} setWa={setWa} />
           {programmabile && <QuandoInvio q={q} titolo="Quando inviarlo al cliente:">
             {programma && <span className="w-full text-xs text-muted-foreground">Il preventivo resta salvato così com&apos;è adesso (voci, test in ingresso, spedizione{conNota ? ", nota" : ""}) e parte da solo all&apos;ora scelta ({[mail && "mail", wa && "WhatsApp"].filter(Boolean).join(" + ") || "scegli almeno un canale"}). Sulla scheda: Invia subito · Modifica orario · Annulla. Se nel frattempo lo mandi a mano o cambi le voci, non parte.</span>}

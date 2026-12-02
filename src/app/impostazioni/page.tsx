@@ -18,7 +18,7 @@ import { Settings, Loader2, Pencil, Save, X, Plus, Trash2, Eye, EyeOff } from "l
 import { toast } from "sonner";
 import { PosImpostazioni } from "@/components/PosImpostazioni";
 import { euro } from "@/lib/formato";
-import { assConfig, assSetConfig, type ConfigAssistenza, type ModalitaFirma } from "@/lib/assistenza";   // 13/11/2026: «200,08 €» invece di «EUR 200.08»
+import { assConfig, assSetConfig, type ConfigAssistenza } from "@/lib/assistenza";   // 13/11/2026: «200,08 €» invece di «EUR 200.08»
 
 interface SettingField {
   key: string;
@@ -724,11 +724,6 @@ function SchedeOperatori() {
     try { const c = await assSetConfig({ operatori_abilitati: v }); setCfg(c); toast.success(c.operatori_abilitati ? "Ora le vedono anche gli operatori" : "Di nuovo solo per il titolare"); }
     catch (e) { toast.error(e instanceof Error ? e.message : "Salvataggio non riuscito"); } finally { setBusy(false); }
   }
-  async function cambiaFirma(m: ModalitaFirma) {
-    setBusy(true);
-    try { const c = await assSetConfig({ firma_penna: m }); setCfg(c); toast.success(m === "spento" ? "Firma con la penna spenta" : m === "prova" ? "Firma con la penna in prova" : "Firma con la penna attiva"); }
-    catch (e) { toast.error(e instanceof Error ? e.message : "Salvataggio non riuscito"); } finally { setBusy(false); }
-  }
   return (
     <Card className="p-6">
       <h3 className="mb-2 font-semibold text-lg">Schede di assistenza Apple</h3>
@@ -737,19 +732,6 @@ function SchedeOperatori() {
         Visibile agli operatori (banco, iMac del negozio)
       </label>
       <p className="mt-1 text-xs text-muted-foreground">Spenta: schede, rubrica Apple, GSX e voci di preventivo le vede solo il titolare.</p>
-      {/* 01/12/2026 (Christian): firma del cliente con la penna sulla Wacom One dell'iMac SX */}
-      <div className="mt-4 border-t pt-4">
-        <div className="text-sm font-medium">✍️ Firma del cliente con la penna (Wacom)</div>
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {([["spento", "Spenta"], ["prova", "In prova"], ["attivo", "Attiva"]] as const).map(([k, et]) => (
-            <Button key={k} size="sm" variant={(cfg.firma_penna || "spento") === k ? "default" : "outline"} disabled={busy}
-              onClick={() => cambiaFirma(k)}>{et}</Button>))}
-        </div>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Nella scheda compaiono i pulsanti «Fai firmare» (accettazione, ritiro, riconsegna dei Mac OpenCore): il cliente firma sullo schermo
-          della Wacom e la firma va nel riquadro del PDF. In prova la firma compare solo nei PDF aperti o stampati dal banco, non nelle mail.
-        </p>
-      </div>
     </Card>
   );
 }

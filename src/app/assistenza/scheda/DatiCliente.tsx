@@ -3,6 +3,8 @@
 // 11/11/2026 (Christian): DATI DEL CLIENTE molto chiari, in cima alla scheda.
 // «importanti» = tentare il recupero, NON formattare (banner ROSSO) · «formattabile» = si può resettare (banner VERDE) ·
 // non indicato = riga grigia con i due pulsanti (e la proposta letta dai testi della scheda, mai salvata da sola).
+// 02/12/2026 (Christian, 63603): «📨 Chiedi al cliente» se il recupero dei dati è fondamentale, in QUALSIASI fase della
+// scheda (dopo la verifica, prima o dopo il preventivo, in riparazione). La risposta si segna con i due pulsanti.
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -20,12 +22,20 @@ export function DatiBadge({ dati, nota }: { dati?: DatiCliente | null; nota?: st
   );
 }
 
-export function BannerDati({ s, ro, onSalva }: {
+export type ChiediDati = { invia_mail: boolean; invia_wa: boolean; attesa: boolean };
+
+export function BannerDati({ s, ro, onSalva, onChiedi }: {
   s: Scheda; ro: boolean;
   /** salva (PATCH) la scelta: valore null = togli l'indicazione */
   onSalva: (valore: DatiCliente | null, nota: string) => Promise<boolean>;
+  /** 02/12/2026: manda al cliente la domanda «il recupero dei dati è fondamentale?» (mail e/o WhatsApp) */
+  onChiedi?: (c: ChiediDati) => Promise<boolean>;
 }) {
   const [busy, setBusy] = useState(false);
+  const [chiedi, setChiedi] = useState(false);
+  const [cMail, setCMail] = useState(true);
+  const [cWa, setCWa] = useState(!s.cliente_no_whatsapp);
+  const [cAttesa, setCAttesa] = useState(true);
   const [modifica, setModifica] = useState(false);
   const [nota, setNota] = useState(s.dati_cliente_nota || "");
   const v = s.dati_cliente || null;
@@ -37,6 +47,30 @@ export function BannerDati({ s, ro, onSalva }: {
     setBusy(true);
     try { if (await onSalva(x, x ? nota.trim() : "")) setModifica(false); } finally { setBusy(false); }
   }
+  async function inviaDomanda() {
+    if (!onChiedi) return;
+    setBusy(true);
+    try { if (await onChiedi({ invia_mail: cMail, invia_wa: cWa, attesa: cAttesa })) setChiedi(false); } finally { setBusy(false); }
+  }
+  const chiesto = s.dati_cliente_chiesto_il
+    ? <span className="text-xs font-medium" data-testid="dati-chiesti">📨 Chiesto al cliente il {dataOra(s.dati_cliente_chiesto_il)}{s.dati_cliente_chiesto_da ? ` (${s.dati_cliente_chiesto_da})` : ""}</span>
+    : null;
+  const domanda = !ro && !chiusa && onChiedi && (chiedi ? (
+    <div className="mt-2 flex w-full flex-wrap items-center gap-3 rounded-lg border bg-background p-2 text-sm text-foreground" data-testid="chiedi-dati">
+      <span className="w-full text-xs text-muted-foreground">Mando al cliente: «i dati presenti nel dispositivo sono fondamentali da recuperare, oppure possiamo formattarlo e ripristinarlo? Ci risponda per iscritto». Quando risponde, segna qui la risposta.</span>
+      <label className="flex items-center gap-1"><input type="checkbox" checked={cMail} onChange={(e) => setCMail(e.target.checked)} /> Mail</label>
+      <label className="flex items-center gap-1"><input type="checkbox" checked={cWa} onChange={(e) => setCWa(e.target.checked)} /> WhatsApp</label>
+      <label className="flex items-center gap-1" title="La scheda resta «in attesa di risposta dal cliente» finché non segni la risposta (in riparazione il tecnico vede che deve aspettare)">
+        <input type="checkbox" checked={cAttesa} onChange={(e) => setCAttesa(e.target.checked)} /> In attesa della risposta</label>
+      <span className="ml-auto flex gap-1.5">
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => setChiedi(false)}>Annulla</Button>
+        <Button size="sm" disabled={busy || (!cMail && !cWa)} onClick={inviaDomanda}>📨 Invia la domanda</Button>
+      </span>
+    </div>
+  ) : (
+    <Button size="sm" variant="outline" disabled={busy} className="border-sky-500 bg-white text-sky-800 hover:bg-sky-50 dark:bg-transparent dark:text-sky-200"
+      onClick={() => setChiedi(true)} title="Chiede al cliente, per mail e WhatsApp, se il recupero dei dati è fondamentale">📨 Chiedi al cliente</Button>
+  ));
   const pulsanti = !ro && !chiusa && (
     <span className="flex flex-wrap items-center gap-1.5">
       <input className="h-8 w-full rounded-md sm:w-56 border border-current/30 bg-white/70 px-2 text-sm text-foreground dark:bg-black/30"
@@ -60,7 +94,9 @@ export function BannerDati({ s, ro, onSalva }: {
             title={`Letto nella scheda: «${proposta.motivo}». Non è salvato: conferma con il pulsante.`}>
             Proposta: {DATI_CLIENTE[proposta.valore].breve} (letto «{proposta.motivo}»)
           </span>)}
-        <span className="ml-auto">{pulsanti}</span>
+        {chiesto}
+        <span className="ml-auto flex flex-wrap items-center gap-1.5">{pulsanti}{!chiedi && domanda}</span>
+        {chiedi && domanda}
       </div>
     );
   }
@@ -80,7 +116,7 @@ export function BannerDati({ s, ro, onSalva }: {
       {/* 13/11/2026 (revisione, 63395): «si può formattare» con «Trova il mio» attivo non è in contrasto: si chiarisce l'ordine */}
       {!rosso && !chiusa && (s.trova_il_mio === "attivo" || s.riparazione_stato === "disabilitare_trova") && (
         <p className="mt-1 text-xs font-medium">🔒 «Trova il mio» è ancora attivo: il ripristino si fa solo dopo che il cliente l&apos;ha disattivato (oppure lo fa lui).</p>)}
-      {modifica && <div className="mt-2">{pulsanti}</div>}
+      {modifica && <div className="mt-2 flex flex-wrap items-center gap-1.5">{pulsanti}{domanda}</div>}
     </div>
   );
 }

@@ -13,7 +13,6 @@ import {
 } from "lucide-react";
 import { chiediTesto, conferma } from "@/components/Conferma";
 import { Button } from "@/components/ui/button";
-import { FirmaPenna } from "./FirmaPenna";
 import { SceltaOperatore, type Operatore, chiediOperatore } from "@/components/Operatore";
 import { schedaPagata } from "@/components/DopoBonifico";
 import { codiceErrore, eServeTitolare, toastErrore } from "@/lib/errori";
@@ -33,7 +32,7 @@ import { ExSchede } from "./ExSchede";
 import { CercaCliente, RiepilogoCliente, SchedaClienteModal } from "./Cliente";
 import { Comunicazioni, Registro } from "./Comunicazioni";
 import { RiepilogoScheda } from "./Riepilogo";
-import { DialogoCambiaStato, DialogoChiudiTutto, DialogoConsegna, DialogoCorriere, DialogoEsito, DialogoInvio, DialogoPagato, DialogoPronto, DialogoSaltaPreventivo, DialogoStessoModello, MSG_PRONTO_NON_COMUNICATO, type TipoInvio } from "./Dialoghi";
+import { DialogoCambiaStato, DialogoChiudiTutto, DialogoConsegna, DialogoCorriere, DialogoEsito, DialogoInvio, DialogoPagato, DialogoPronto, DialogoSaltaPreventivo, DialogoStessoModello, esitoTuttoOk, MSG_PRONTO_NON_COMUNICATO, type TipoInvio } from "./Dialoghi";
 import { RiquadroNonSalvato, useSchedaCambiata } from "./SchedaCambiata";
 import { DialogoAcconto } from "./Acconto";
 import { Aggiuntivi } from "./Aggiuntivi";
@@ -707,6 +706,16 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
         try { setS(await assModifica(s.id, { dati_cliente: valore, dati_cliente_nota: nota || null, operatore }));
           toast.success(valore === "importanti" ? "Segnato: DATI IMPORTANTI, non formattare" : valore ? "Segnato: si può formattare" : "Dati: non indicato"); onCambiata(); return true; }
         catch (e) { toastErrore(e); return false; }
+      }} onChiedi={async (c) => {
+        // 02/12/2026 (Christian, 63603): domanda al cliente sul recupero dei dati, in qualsiasi fase
+        if (!operatore) { chiediOperatore(); return false; }
+        try {
+          const r = await assAzione(s.id, "chiedi-dati", { ...c, operatore }) as { esito: Esito; scheda: Scheda };
+          setS(r.scheda); onCambiata();
+          if (esitoTuttoOk(r.esito)) toast.success("Domanda sui dati inviata al cliente");
+          else toast.error(`Domanda sui dati: ${[r.esito.mail && `mail ${r.esito.mail}`, r.esito.whatsapp && `WhatsApp ${r.esito.whatsapp}`].filter(Boolean).join(" · ") || "non partita"}`);
+          return true;
+        } catch (e) { toastErrore(e); return false; }
       }} />
       <ExSchede ex={s.collegamenti?.ex_schede} />
       <BannerScheda s={s} ro={ro} onTrova={trova} onIstruzioni={async () => { if (await confermaTrova()) setDlg({ k: "invio", tipo: "trova" }); }}
@@ -852,8 +861,6 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
           }}><Trash2 className="size-4" />Annulla scheda…</button>
         </MenuAltro>}
       </div>
-      {/* 01/12/2026 (Christian): firma del cliente con la penna sulla Wacom (Impostazioni: prova / attiva) */}
-      {cfg?.firma_penna && cfg.firma_penna !== "spento" && <FirmaPenna sid={s.id} />}
 
       {/* 15/11/2026 (piano 2.3): LE QUATTRO LINGUETTE */}
       <Linguette tab={tab} setTab={setTab} info={{
