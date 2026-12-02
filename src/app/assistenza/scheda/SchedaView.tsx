@@ -22,6 +22,7 @@ import {
   assAzione, assDocUrl, assEtichettaUrl, assModifica, assScheda, assTrackUrl, dataOra, documentoDaConvertire, DOCUMENTI_PDF, eur, nomeTecnico, pagaFineMese, type ConfigAssistenza, type DocPdf, type Esito, type Scheda,
 } from "@/lib/assistenza";
 import { BannerDati } from "./DatiCliente";
+import { RiconsegnaFineMese } from "./RiconsegnaFineMese";
 import { blocchi, blocco, totaleConSpedizione, type EstimateLine } from "@/lib/assistenza-preventivo";
 import { gsxSchedaIdoneita, type CoperturaScheda, type DifettoApple, type GsxPrincipale, type GsxRigaPreventivo } from "@/lib/gsx";
 import { Intervento } from "./Intervento";
@@ -717,6 +718,8 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
           return true;
         } catch (e) { toastErrore(e); return false; }
       }} />
+      {/* 02/12/2026 (Christian): clienti a fine mese (Bagnetti, Flaminia) → «Riconsegno io» a riparazione finita */}
+      <RiconsegnaFineMese s={s} operatore={operatore ?? null} ro={ro} onFatto={(n) => { setS(n); onCambiata(); }} />
       <ExSchede ex={s.collegamenti?.ex_schede} />
       <BannerScheda s={s} ro={ro} onTrova={trova} onIstruzioni={async () => { if (await confermaTrova()) setDlg({ k: "invio", tipo: "trova" }); }}
         onPreventivo={() => vaiA("preventivo")} />
