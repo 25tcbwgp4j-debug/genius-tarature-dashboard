@@ -111,7 +111,9 @@ export interface MacAnnuncio { utente?: string | null; ip?: string | null; ip_mi
 /** 15/11/2026: a che punto è la lavorazione OpenCore (la scrive la sessione «opencore»). */
 export interface LavorazioneStato { fase?: string | null; testo?: string | null; azione_christian?: string | null; chiavetta?: string | null; aggiornato_il?: string | null }
 /** 15/11/2026 (piano 1.6): condizioni permanenti del cliente dall'anagrafica. */
-export interface CondizioniCliente { pagamento_mensile: boolean; no_etichette: boolean; no_etichette_nota: string | null; no_whatsapp: boolean }
+export interface CondizioniCliente { pagamento_mensile: boolean; no_etichette: boolean; no_etichette_nota: string | null; no_whatsapp: boolean;
+  /** 03/12/2026 (Gianni Gallo): a riparazione finita si spedisce subito con la fattura da incassare («Riconsegno io»). */
+  spedisci_fattura_da_incassare?: boolean }
 /** 15/11/2026: riga del riquadro «Mac in lavorazione» (GET /api/assistenza/mac-in-lavorazione). */
 export interface MacInLavorazione { id: string; sigla: string; numero: number; stato: StatoScheda; azienda: string | null; nominativo: string | null;
   prodotto: string | null; modello: string | null; seriale: string | null; hw_model: string | null; riparazione_stato: string | null;
