@@ -1342,6 +1342,8 @@ export interface PagamentoSessione {
   pagato_il: string | null; riferimento: string | null; termine: 'immediato' | 'differito'; scadenza: string | null; scaduta: boolean;
   /** registro pagamenti: pagato in parte (acconto) */
   parziale?: boolean; pagato?: number; residuo?: number; totale?: number; descrizione?: string; badge?: string;
+  /** 04/12/2026 (S-41): contabile del bonifico arrivata, accredito non ancora visto su SumUp → si consegna, ma è da pagare */
+  contabile_bonifico?: { id: string; data_bonifico: string; importo: number; ordinante: string | null } | null;
 }
 export interface TerminiCliente { testo: string | null; differito: boolean; giorni: number; fine_mese: boolean; sconto: number; descrizione: string }
 export interface AvvisoPagamento { livello: 'errore' | 'avviso'; codice: string; testo: string }

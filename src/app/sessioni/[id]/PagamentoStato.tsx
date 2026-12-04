@@ -19,7 +19,8 @@ export function testoPagamento(st: StatoPagamentoSessione | null): { breve: stri
   const doc = f ? (f.numero ? `fattura ${f.numero}` : "bozza di fattura") : null;
   // 13/11/2026 (Christian): contabile del bonifico arrivata, accredito non ancora visto su SumUp → si consegna lo stesso
   const note = (st.sessione as { payment_notes?: string | null } | undefined)?.payment_notes;
-  if (p.pagata && contabileArrivata("pagato", note)) {
+  // 04/12/2026 (S-41): la contabile non rende pagata la sessione → si guarda il bonifico dichiarato aperto (o la nota)
+  if (p.contabile_bonifico || contabileArrivata(st.sessione?.payment_status, note)) {
     const prev = accreditoPrevisto(note);
     return {
       breve: `Contabile bonifico arrivata${prev ? ` · accredito ${prev}` : ""} · si può consegnare`,

@@ -13,6 +13,7 @@ import { Card } from "@/components/ui/card";
 import { FileOutput, Loader2, Mail, MessageCircle, PackageCheck } from "lucide-react";
 import { NOMI_OPERATORI, OPERATORI_TARATURE, SceltaOperatore, useOperatore, type Operatore } from "@/components/Operatore";
 import { toast } from "sonner";
+import { contabileArrivata } from "@/lib/constants";
 import { generateRdts, markDelivered, notifyReady, registerComplete, updateSession, type ProformaSessioneStato, type StatoPagamentoSessione } from "@/lib/api";
 import { BloccoProforma } from "./BloccoProforma";
 
@@ -102,6 +103,8 @@ export function AzioniSessione({ sessionId, session, instruments, actionLoading,
   const fattura = statoPag?.fattura || null;
   const isPaid = statoPag?.pagamento ? statoPag.pagamento.pagata : session.payment_status === "pagato";
   const differito = statoPag?.pagamento?.termine === "differito";
+  // 04/12/2026 (S-41): contabile del bonifico arrivata = si riconsegna senza avviso (pagata solo quando SumUp la vede)
+  const contabile = !!statoPag?.pagamento?.contabile_bonifico || contabileArrivata(session.payment_status, session.payment_notes);
   // stato rapporti: quanti strumenti da tarare (esclusi «NON lo tariamo noi») hanno già il numero RDT
   const daTarare = instruments.filter((i) => !i.external_processing);
   const conRdt = daTarare.filter((i) => !!i.rdt_number && i.rdt_generated !== false).length;   // numero senza file = rapporto mancante (03/11/2026)
@@ -190,7 +193,7 @@ export function AzioniSessione({ sessionId, session, instruments, actionLoading,
           title="Operazione interna: nessun messaggio al cliente, scadenzario +365 gg"
           onClick={() => {
             // riconsegna senza pagamento (immediato): di solito pagano e poi ritirano (03/10/2026)
-            if (!isPaid && !differito && session.payment_status !== "non_richiesto"
+            if (!isPaid && !differito && !contabile && session.payment_status !== "non_richiesto"
               && !confirm(`⚠️ Il pagamento non risulta arrivato${fattura?.numero ? ` (fattura ${fattura.numero} da pagare)` : ""}.\nDi solito pagano e poi ritirano.\n\nOK = riconsegno lo stesso`)) return;
             if (!okScansione()) return;
             if (!confirm(spedita

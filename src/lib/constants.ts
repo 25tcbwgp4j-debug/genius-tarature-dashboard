@@ -20,9 +20,11 @@ export const PAYMENT_CONFIG: Record<string, { label: string; color: string }> = 
 };
 
 /** 13/11/2026 (Christian, caso AU.TE.CO.): bonifico «dichiarato» = è arrivata la CONTABILE, l'accredito su SumUp arriva
- *  tra qualche giorno, ma gli strumenti si possono restituire al banco. Si riconosce dalla nota di pagamento. */
+ *  tra qualche giorno, ma gli strumenti si possono restituire al banco. Si riconosce dalla nota di pagamento.
+ *  04/12/2026 (S-41): la sessione NON è più «pagato» con la sola contabile (resta da pagare finché SumUp non vede
+ *  l'accredito): vale la nota, qualunque sia lo stato (le sessioni vecchie possono ancora dire «pagato»). */
 export function contabileArrivata(paymentStatus?: string | null, paymentNotes?: string | null): boolean {
-  return paymentStatus === "pagato" && typeof paymentNotes === "string" && paymentNotes.includes("DICHIARATO");
+  return paymentStatus !== "non_richiesto" && typeof paymentNotes === "string" && paymentNotes.includes("DICHIARATO");
 }
 
 /** «accredito previsto il 16/11/2026» letto dalla nota, se c'è. */
