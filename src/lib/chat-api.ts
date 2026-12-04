@@ -613,7 +613,8 @@ export interface MetaTemplate {
 }
 
 export async function listMetaTemplates() {
-  return apiGet<{ templates: MetaTemplate[] }>("/templates");
+  // 04/12/2026 (S-32): una sola rotta GET /templates nel backend: «tipo=meta» = template Meta, senza = modelli di testo
+  return apiGet<{ templates: MetaTemplate[] }>("/templates?tipo=meta");
 }
 
 export async function sendMetaTemplate(payload: {
