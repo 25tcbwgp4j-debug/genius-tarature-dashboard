@@ -1772,8 +1772,27 @@ function ReviewRequestSection({ sessionId, delivered }: { sessionId: string; del
     if (!confirm("Inviare richiesta recensione via Email e WhatsApp al cliente?")) return;
     setSending(true);
     try {
-      await sendReviewRequest(sessionId);
-      toast.success("Richiesta recensione inviata!");
+      // 05/12/2026 (revisione): il backend risponde 200 anche quando NON invia (già inviata, pratica non pagata,
+      // cliente «non contattare», nessun recapito…): prima usciva sempre «inviata!».
+      const r = await sendReviewRequest(sessionId);
+      const esito = (r?.result || {}) as { ok?: boolean; reason?: string };
+      const MOTIVI: Record<string, string> = {
+        already_sent: "Richiesta di recensione già inviata per questa sessione: non è ripartita.",
+        gia_chiesta_al_cliente: "Recensione già chiesta a questo cliente (una volta per cliente): non è ripartita.",
+        non_pagata_rinviata: "Pratica non ancora pagata: la richiesta è rinviata, non inviata.",
+        do_not_contact: "Cliente segnato «non contattare»: richiesta non inviata.",
+        no_phone_no_email: "Il cliente non ha né telefono né email: richiesta non inviata.",
+        controllo_doppioni_non_riuscito_rinviata: "Controllo dei doppioni non riuscito: richiesta rinviata, non inviata.",
+        review_url_not_configured: "Link della recensione non configurato: richiesta non inviata.",
+        session_not_found: "Sessione non trovata.",
+      };
+      if (esito.reason) {
+        toast.warning(MOTIVI[esito.reason] || `Richiesta non inviata (${esito.reason})`);
+      } else if (esito.ok === false) {
+        toast.error("Richiesta di recensione NON inviata");
+      } else {
+        toast.success("Richiesta recensione inviata!");
+      }
       await load();
     } catch (e: unknown) {
       const err = e as { message?: string };

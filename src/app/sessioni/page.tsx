@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -106,6 +106,9 @@ export default function SessionsPage() {
     // scartano gli esiti obsoleti con un flag nel cleanup. Audit 17/07.
     let annullato = false;
     setLoading(true);
+    // 05/12/2026 (revisione): cambiata pagina, filtro o ricerca, la selezione riparte da zero. Prima restava quella
+    // della pagina precedente: «Notifica pronti» o «Marca pagato» partivano anche su sessioni non più a video.
+    setSelectedIds(new Set());
     const opts: Record<string, string | number | undefined> = {
       limit: PAGE_SIZE,
       offset: (page - 1) * PAGE_SIZE,
@@ -150,6 +153,9 @@ export default function SessionsPage() {
   const [q, setQ] = useState("");
   const [qResults, setQResults] = useState<any[]>([]);
   const [qSearching, setQSearching] = useState(false);
+  // 05/12/2026 (revisione): a quale testo appartengono i risultati a video. Invio premuto mentre la ricerca nuova è
+  // ancora in corso apriva la sessione per il primo cliente della ricerca PRECEDENTE (cliente sbagliato).
+  const qRisultatiPer = useRef("");
   const [imgIniziale, setImgIniziale] = useState<File | null>(null);
   const [modalMode, setModalMode] = useState<"text" | "image">("text");
   useEffect(() => {
@@ -159,7 +165,7 @@ export default function SessionsPage() {
       setQSearching(true);
       try {
         const data = await searchLeads(q.trim(), 8);
-        if (!annullato) setQResults(data.results || []);
+        if (!annullato) { qRisultatiPer.current = q.trim(); setQResults(data.results || []); }
       } catch { /* la barra resta vuota */ } finally { if (!annullato) setQSearching(false); }
     }, 300);
     return () => { annullato = true; clearTimeout(t); };
@@ -260,7 +266,7 @@ export default function SessionsPage() {
                 <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
                 <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ricerca cliente: nome, P.IVA…"
                   className="h-11 pl-9 text-base sm:text-sm" aria-label="Ricerca cliente"
-                  onKeyDown={(e) => { if (e.key === "Enter" && qResults[0]) handleCreateSession(qResults[0]); if (e.key === "Escape") setQ(""); }} />
+                  onKeyDown={(e) => { if (e.key === "Enter" && qResults[0] && !qSearching && qRisultatiPer.current === q.trim()) handleCreateSession(qResults[0]); if (e.key === "Escape") setQ(""); }} />
                 {qSearching && <Loader2 className="absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-gray-400" />}
               </div>
               {q.trim().length >= 2 && !qSearching && (
@@ -633,7 +639,9 @@ export default function SessionsPage() {
               onClick={() => {
                 const params = new URLSearchParams();
                 if (statusFilter) params.set("status", statusFilter);
-                if (dateFilter) params.set("date_from", dateFilter);
+                // 05/12/2026 (revisione): l'elenco filtra il giorno ESATTO; l'Excel con il solo date_from esportava
+                // anche tutti i giorni successivi
+                if (dateFilter) { params.set("date_from", dateFilter); params.set("date_to", dateFilter); }
                 window.open(`/api/backend/api/sessions-export.xlsx?${params}`, "_blank");
               }}
             >

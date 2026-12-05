@@ -144,8 +144,13 @@ export function Composer({
           caption: text.trim() || undefined,
           operator_email: operatorEmail,
         });
-        if (!res.ok && res.reason === "outside_24h_window") {
-          alert("Fuori dalla finestra 24h Meta. Serve template approvato.");
+        if (!res.ok) {
+          // 05/12/2026 (revisione): invio rifiutato (finestra 24h o errore di Meta) → si avvisa e NON si svuota nulla.
+          // Prima, se Meta rifiutava senza «reason», testo e allegato sparivano come se fossero partiti.
+          alert(res.reason === "outside_24h_window"
+            ? "Fuori dalla finestra 24h Meta. Serve template approvato."
+            : "Messaggio NON inviato: WhatsApp lo ha rifiutato. Riprova o usa un template.");
+          return;
         }
         setFile(null);
       } else {
@@ -155,8 +160,11 @@ export function Composer({
           operator_email: operatorEmail,
           reply_to_wa_id: replyTo?.id,
         });
-        if (!res.ok && res.reason === "outside_24h_window") {
-          alert("Fuori dalla finestra 24h Meta. Serve template approvato.");
+        if (!res.ok) {
+          alert(res.reason === "outside_24h_window"
+            ? "Fuori dalla finestra 24h Meta. Serve template approvato."
+            : "Messaggio NON inviato: WhatsApp lo ha rifiutato. Riprova o usa un template.");
+          return;
         }
       }
       setText("");

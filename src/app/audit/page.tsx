@@ -11,6 +11,8 @@ function formatTs(ts: string): string {
     return new Date(ts).toLocaleString("it-IT", {
       day: "2-digit", month: "2-digit", year: "numeric",
       hour: "2-digit", minute: "2-digit",
+      // 05/12/2026 (revisione): la pagina è resa sul server (Vercel, UTC): senza fuso gli orari uscivano 1-2 ore indietro
+      timeZone: "Europe/Rome",
     });
   } catch {
     return ts;

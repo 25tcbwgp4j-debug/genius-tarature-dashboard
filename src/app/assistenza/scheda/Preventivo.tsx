@@ -17,7 +17,7 @@ import { toastErrore } from "@/lib/errori";
 import {
   assPreventivi, assTesti, dataOra, eur, SPEDIZIONI, type Combo, type Scheda, type SchedaBreve, type TestoStandard, type VoceProposta, type ApparecchioAttuale } from "@/lib/assistenza";
 import {
-  blocchi, blocco, conQuantita, eArticolo, ipotesiDelBlocco, NOTE_RECUPERO, nuovoOpt, parseEstimate, rowTotal, scegliIpotesi, totaleConSpedizione, type EstimateLine,
+  blocchi, blocco, conQuantita, eArticolo, ipotesiDelBlocco, leggiImporto, NOTE_RECUPERO, nuovoOpt, parseEstimate, rowTotal, scegliIpotesi, totaleConSpedizione, type EstimateLine,
 } from "@/lib/assistenza-preventivo";
 import { Campo, Pill, Scelta, Sezione, area, campo } from "./ui";
 import { VociPreventivo } from "./VociPreventivo";
@@ -189,8 +189,9 @@ export function Preventivo({ s, attuale, bz, setBz, ro, onInvia, onNotaInterna, 
                 const tipo = await chiediTesto({ titolo: "Sconto / assistenza di cortesia", etichetta: "Descrizione della riga (es. SCONTO, ASSISTENZA DI CORTESIA)", iniziale: "ASSISTENZA DI CORTESIA", righe: 1, ok: "Avanti" });
                 if (tipo === null) return;
                 const imp = await chiediTesto({ titolo: "Importo dello sconto", etichetta: "Euro (positivo: verrà messo in negativo). Per azzerare scrivi il totale", righe: 1, ok: "Aggiungi la riga" });
-                const n = Number(String(imp || "").replace(",", "."));
-                if (!n || n <= 0) return;
+                // 05/12/2026 (revisione Apple): «1.200,00» non diventa più «nessun numero» (riga non aggiunta in silenzio)
+                const n = leggiImporto(imp || "");
+                if (n == null || !Number.isFinite(n) || n <= 0) { if (imp?.trim()) toast.error(`Importo non leggibile: «${imp}» (scrivi ad esempio 1200,50)`); return; }
                 setRighe((r) => [...r, { t: (tipo.trim() || "SCONTO").toUpperCase(), p: -Math.abs(n), opt: null, on: false, b: bloccoAttivo }]);
               }}><Plus />Sconto / cortesia</Button>
             {accettato && <Button size="sm" variant="outline" onClick={nuovoBlocco} title="Dopo l'accettazione: es. riparata la logica, trovata la batteria da sostituire"><Plus />Preventivo aggiuntivo</Button>}

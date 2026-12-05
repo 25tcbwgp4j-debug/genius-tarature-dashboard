@@ -155,6 +155,10 @@ function TelefonatePageContenuto() {
   const [righe, setRighe] = useState<Telefonata[] | null>(null);
   const [testo, setTesto] = useState("");
   const [cerca, setCerca] = useState("");
+  // 05/12/2026 (revisione): contatore dei caricamenti chiesti. Cliccando il giorno GIÀ scelto o «Cerca» con lo stesso
+  // testo, l'elenco veniva svuotato (rotellina) ma l'effetto non ripartiva perché giorno e testo non cambiavano:
+  // rotellina infinita. Col contatore la lettura riparte sempre.
+  const [giro, setGiro] = useState(0);
 
   useEffect(() => {
     let vivo = true;
@@ -170,7 +174,7 @@ function TelefonatePageContenuto() {
       .then((r) => { if (vivo) setRighe(r.telefonate); })
       .catch((e) => { if (vivo) { toast.error(e instanceof Error ? e.message : "Errore nel caricamento"); setRighe([]); } });
     return () => { vivo = false; };
-  }, [giorno, cerca]);
+  }, [giorno, cerca, giro]);
 
   // «Richiamato» dal pulsante che sta su ogni pagina: la riga aperta qui si riallinea
   useEffect(() => {
@@ -182,13 +186,13 @@ function TelefonatePageContenuto() {
   }, [giorno, cerca]);
 
   const perGiorno = new Map(giorni.map((g) => [g.giorno, g]));
-  const scegli = (g: string) => { setRighe(null); setCerca(""); setTesto(""); setGiorno(g); };
+  const scegli = (g: string) => { setRighe(null); setCerca(""); setTesto(""); setGiorno(g); setGiro((n) => n + 1); };
 
   return (
     <div className="mx-auto max-w-7xl space-y-3 p-3 md:p-5">
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-xl font-semibold tracking-tight">Telefonate</h1>
-        <form className="flex w-full items-center gap-2 sm:w-auto" onSubmit={(e) => { e.preventDefault(); setRighe(null); setCerca(testo.trim()); }}>
+        <form className="flex w-full items-center gap-2 sm:w-auto" onSubmit={(e) => { e.preventDefault(); setRighe(null); setCerca(testo.trim()); setGiro((n) => n + 1); }}>
           <input value={testo} onChange={(e) => setTesto(e.target.value)} placeholder="Cerca numero o nome"
             className="h-9 w-44 min-w-0 flex-1 rounded-md border bg-background px-3 text-sm sm:flex-none" aria-label="Cerca un numero o un nome in tutte le telefonate" />
           <Button type="submit" size="sm" variant="outline"><Search className="mr-1.5 h-4 w-4" /> Cerca</Button>

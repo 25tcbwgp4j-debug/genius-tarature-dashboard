@@ -42,27 +42,39 @@ function HomeTarature() {
     if (!caricato) return;   // si aspetta di sapere chi è collegato: niente chiamate che darebbero 403
     setLoading(true);
     setError(null);
+    // Data di OGGI in ora italiana. toISOString() da' la data UTC: tra
+    // mezzanotte e le 02:00 (ora legale) restituiva IERI e "Sessioni oggi"
+    // contava il giorno sbagliato. Audit 16/07.
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Europe/Rome",
+    }).format(new Date());
+    // 05/12/2026 (revisione): i tre contatori si calcolavano sulle ULTIME 20 sessioni caricate per l'elenco, quindi non
+    // superavano mai 20 e saltavano le sessioni aperte più vecchie (verificato: 12 «attive» a video, 15 vere).
+    // Ora si legge il «total» del backend con gli stessi filtri (una riga sola per chiamata).
+    const totale = (p: { status?: string; date?: string }) =>
+      listSessions({ ...p, limit: 1 }).then((r: { total?: number }) => (typeof r?.total === "number" ? r.total : null)).catch(() => null);
     Promise.all([
       listSessions({ limit: 20 }).catch(() => null),
       admin ? getReconciliationToday().catch(() => null) : Promise.resolve(null),
       admin
         ? getStatistics().catch(() => null)
         : getScheduleStats().then((s: { entro_30_giorni?: number }) => ({ scadenze_prossime_30gg: s?.entro_30_giorni ?? 0 })).catch(() => null),
+      totale({ date: today }),
+      totale({}),
+      totale({ status: "completata" }),
+      totale({ status: "pronto_ritiro" }),
     ])
-      .then(([data, recon, statistics]) => {
+      .then(([data, recon, statistics, nOggi, nTutte, nCompletate, nPronti]) => {
         if (data) {
           const all = data.sessions || [];
           setSessions(all);
-          // Data di OGGI in ora italiana. toISOString() da' la data UTC: tra
-          // mezzanotte e le 02:00 (ora legale) restituiva IERI e "Sessioni oggi"
-          // contava il giorno sbagliato. Audit 16/07.
-          const today = new Intl.DateTimeFormat("en-CA", {
-            timeZone: "Europe/Rome",
-          }).format(new Date());
           setStats({
-            oggi: all.filter((s: any) => s.session_date === today).length,
-            attive: all.filter((s: any) => s.status !== "completata").length,
-            pronti: all.filter((s: any) => s.status === "pronto_ritiro").length,
+            // se un conteggio non arriva si ripiega sul vecchio calcolo (ultime 20), mai uno zero inventato
+            oggi: nOggi ?? all.filter((s: any) => s.session_date === today).length,
+            attive: nTutte != null && nCompletate != null
+              ? Math.max(0, nTutte - nCompletate)
+              : all.filter((s: any) => s.status !== "completata").length,
+            pronti: nPronti ?? all.filter((s: any) => s.status === "pronto_ritiro").length,
             // Prima era cablato a 0: la card mostrava "0 Scadenze prossime" anche
             // con centinaia di tarature in scadenza. Ora dal backend. Audit 16/07.
             scadenze: statistics?.scadenze_prossime_30gg ?? 0,

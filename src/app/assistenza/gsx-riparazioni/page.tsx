@@ -150,6 +150,17 @@ function Ordini({ amb }: { amb: Ambiente }) {
   const [carrello, setCarrello] = useState<{ number: string; quantity: number }[]>([]);
   const [po, setPo] = useState("");
   const [id, setId] = useState("");
+  // 05/12/2026 (revisione Apple): ordine in invio → pulsanti spenti (la risposta di Apple arriva anche dopo 2-3 minuti e un
+  // secondo clic creava un secondo ordine vero)
+  const [inviando, setInviando] = useState(false);
+  const ordina = (action: "SAVE" | "CONFIRM") => {
+    if (inviando) return;
+    if (action === "CONFIRM" && !window.confirm("Inviare l'ordine ad Apple?")) return;
+    setInviando(true);
+    ripOrdini("crea", amb, { action, parts: carrello, purchaseOrderNumber: po || undefined })
+      .then((x) => { setRis(x.dati); if (action === "CONFIRM") { toast.success("Ordine inviato"); setCarrello([]); } else toast.success("Ordine salvato (bozza)"); })
+      .catch(toastErrore).finally(() => setInviando(false));
+  };
   const vai = (p: Promise<{ dati: unknown }>) => p.then((x) => setRis(x.dati)).catch(toastErrore);
   const elenco = Array.isArray(ris) ? (ris as Record<string, unknown>[]) : null;
   return (
@@ -174,8 +185,8 @@ function Ordini({ amb }: { amb: Ambiente }) {
             onChange={(e) => setCarrello(carrello.map((y, j) => j === i ? { ...y, quantity: Math.max(1, +e.target.value) } : y))} /></div>)}
           <input className={cn(campo, "mt-1 w-48")} placeholder="PO" value={po} onChange={(e) => setPo(e.target.value)} />
           <div className="mt-1 flex gap-2">
-            <Button size="sm" variant="outline" onClick={() => ripOrdini("crea", amb, { action: "SAVE", parts: carrello, purchaseOrderNumber: po || undefined }).then((x) => { setRis(x.dati); toast.success("Ordine salvato (bozza)"); }).catch(toastErrore)}>Salva bozza</Button>
-            <Button size="sm" onClick={() => window.confirm("Inviare l'ordine ad Apple?") && ripOrdini("crea", amb, { action: "CONFIRM", parts: carrello, purchaseOrderNumber: po || undefined }).then((x) => { setRis(x.dati); toast.success("Ordine inviato"); setCarrello([]); }).catch(toastErrore)}>Invia ordine</Button>
+            <Button size="sm" variant="outline" disabled={inviando} onClick={() => ordina("SAVE")}>Salva bozza</Button>
+            <Button size="sm" disabled={inviando} onClick={() => ordina("CONFIRM")}>{inviando && <Loader2 className="w-4 h-4 animate-spin" />}Invia ordine</Button>
           </div>
         </div>)}
     </Sezione>);

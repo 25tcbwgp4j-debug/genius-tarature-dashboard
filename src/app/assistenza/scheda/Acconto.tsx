@@ -9,6 +9,7 @@ import { Loader2, Mail, MessageCircle, Receipt, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Incassa } from "@/components/Incassa";
 import { assAzione, eur, type Scheda } from "@/lib/assistenza";
+import { num } from "@/lib/assistenza-preventivo";
 import { Campo, Modale, Scelta, campo } from "./ui";
 import { headerIdempotenza } from "@/lib/idempotenza";
 import { useChiaveIncasso } from "@/lib/useChiaveIncasso";
@@ -30,7 +31,7 @@ export function DialogoAcconto({ s, operatore, inizio, onClose, onRichiedi, onSc
   const inBozza = useRef(false);
   // 15/11/2026 (piano 5.5): Idempotency-Key nata all'apertura del dialogo, riusata se si ripreme lo stesso incasso
   const idem = useChiaveIncasso();
-  const imp = Math.round((Number(txt.replace(",", ".")) || 0) * 100) / 100;
+  const imp = Math.round(num(txt) * 100) / 100;   // 05/12/2026: «1.200» = 1200 € come nel backend (prima 1,20 €)
   const oltre = s.saldo > 0 && imp > s.saldo + 0.005;
   const valido = imp > 0 && !oltre;
   const cliente = s.nominativo || s.azienda || "";

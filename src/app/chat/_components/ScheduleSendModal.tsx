@@ -16,7 +16,9 @@ export function ScheduleSendModal({
   const [body, setBody] = useState("");
   const now = new Date();
   now.setHours(now.getHours() + 1);
-  const defaultDate = now.toISOString().slice(0, 16);
+  // 05/12/2026 (revisione): il campo datetime-local vuole l'ora LOCALE. toISOString() dà l'ora UTC: il «fra un'ora»
+  // proposto era in realtà adesso (o un'ora fa con l'ora legale) e il messaggio programmato partiva subito.
+  const defaultDate = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   const [when, setWhen] = useState(defaultDate);
   const [saving, setSaving] = useState(false);
 

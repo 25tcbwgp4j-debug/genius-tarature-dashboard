@@ -60,11 +60,11 @@ const ora = (s: string) => new Date(s).toLocaleString("it-IT", { day: "2-digit",
 
 export default function ChatApple() {
   // 24/10/2026: due linee — il chatbot (si risponde da qui) e lo STAFF 334 (sola lettura: si invia solo su comando)
-  const [linea, setLinea] = useState<"chatbot" | "staff">(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "staff" ? "staff" : "chatbot"));
+  const [linea, setLinea] = useState<"chatbot" | "staff">(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "chatbot" ? "chatbot" : "staff"));
   return (
     <div className="space-y-2 p-3">
       <div className="flex gap-1">
-        {([["chatbot", "Chatbot WhatsApp"], ["staff", "Staff 334 986 7400"]] as const).map(([k, l]) => (
+        {([["staff", "Staff 334 986 7400"], ["chatbot", "Chatbot WhatsApp"]] as const).map(([k, l]) => (
           <button key={k} type="button" onClick={() => setLinea(k)} className={`rounded-lg border px-3 py-1.5 text-sm ${linea === k ? "bg-foreground text-background" : "bg-card hover:bg-muted"}`}>{l}</button>
         ))}
       </div>
@@ -97,13 +97,16 @@ function ChatStaff() {
   const c = conv?.find((x) => x.chat_id === sel) || null;
   const dati = useMemo(() => datiCliente((msgs || []).map((m) => ({ direction: m.da_noi ? "outbound" : "inbound", body: m.testo } as ChatMessage))), [msgs]);
   const nomeDi = useNomi((conv || []).map((x) => x.telefono || ""));
+  // 05/12/2026 (revisione Apple): pulsante spento durante la creazione (col doppio clic nascevano due richieste)
+  const [creando, setCreando] = useState(false);
   async function creaRichiesta() {
-    if (!c) return;
+    if (!c || creando) return;
     const ultimi = (msgs || []).filter((m) => !m.da_noi && m.testo).slice(-8).map((m) => `${m.inviato_il ? ora(m.inviato_il) : ""} ${m.testo}`).join("\n");
+    setCreando(true);
     try {
       const r = await assRichiestaNuova({ telefono: c.telefono, nome: dati.nome || c.nome, email: dati.email, conversazione: ultimi, origine: "whatsapp_staff" });
       toast.success(`Richiesta R-${String(r.id).slice(0, 6).toUpperCase()} creata: la trovi in «Schede assistenza» → «Richieste da WhatsApp»`);
-    } catch (e) { toastErrore(e); }
+    } catch (e) { toastErrore(e); } finally { setCreando(false); }
   }
   return (
     <div className="flex h-[calc(100vh-5rem)] gap-3">
@@ -134,7 +137,7 @@ function ChatStaff() {
                 <div><span className="text-muted-foreground">Nome:</span> <b>{dati.nome || c.nome || "—"}</b></div>
                 <div><span className="text-muted-foreground">Email:</span> <b>{dati.email || "—"}</b></div>
               </div>
-              <Button size="sm" className="ml-auto" onClick={creaRichiesta}><UserPlus />Crea richiesta di assistenza</Button>
+              <Button size="sm" className="ml-auto" disabled={creando} onClick={creaRichiesta}><UserPlus />Crea richiesta di assistenza</Button>
             </div>
             <PannelloCliente key={c.chat_id} chat={c.chat_id} nomeChat={dati.nome || c.nome} emailChat={dati.email} passwordChat={dati.password} />
             <div className="flex-1 space-y-1.5 overflow-y-auto p-3">
@@ -183,9 +186,14 @@ function PannelloCliente({ chat, nomeChat, emailChat, passwordChat }: { chat: st
     setAnag(await caricaAnag());
     if (d || cliente) setModale("scheda");
   }
+  // 05/12/2026 (revisione Apple): pulsanti dell'esito spenti durante la conferma (il doppio clic applicava l'esito due volte)
+  const [confermo, setConfermo] = useState(false);
   async function conferma(eid: string, b: { esito?: string; ipotesi?: number; ignora?: boolean }) {
+    if (confermo) return;
     if (!b.ignora && !operatore) { chiediOperatore(); return; }
+    setConfermo(true);
     try { const r = await assStaffConfermaEsito(eid, { ...b, operatore }); toast.success(r.descrizione || "Fatto"); carica(); } catch (e) { toastErrore(e); }
+    finally { setConfermo(false); }
   }
   const tel = ctx?.telefono || "";
   return (
@@ -216,11 +224,11 @@ function PannelloCliente({ chat, nomeChat, emailChat, passwordChat }: { chat: st
             <div className="flex flex-wrap items-center gap-1.5">
               <SceltaOperatore value={operatore} onChange={setOperatore} compatto />
               {e.esito === "accettato" ? <>
-                {(e.ipotesi || (e.n_ipotesi || 0) <= 1) && <Button size="sm" onClick={() => conferma(e.id, { esito: "accettato", ...(e.ipotesi ? { ipotesi: e.ipotesi } : {}) })}>Sì, accetta{e.ipotesi ? ` la ${e.ipotesi}ª ipotesi` : ""}</Button>}
+                {(e.ipotesi || (e.n_ipotesi || 0) <= 1) && <Button size="sm" disabled={confermo} onClick={() => conferma(e.id, { esito: "accettato", ...(e.ipotesi ? { ipotesi: e.ipotesi } : {}) })}>Sì, accetta{e.ipotesi ? ` la ${e.ipotesi}ª ipotesi` : ""}</Button>}
                 {(e.n_ipotesi || 0) > 1 && Array.from({ length: e.n_ipotesi || 0 }, (_, i) => i + 1).filter((n) => n !== e.ipotesi).map((n) =>
-                  <Button key={n} size="sm" variant="outline" onClick={() => conferma(e.id, { esito: "accettato", ipotesi: n })}>Accetta la {n}ª</Button>)}
-              </> : <Button size="sm" variant="destructive" onClick={() => conferma(e.id, { esito: "rifiutato" })}>Sì, rifiuta</Button>}
-              <Button size="sm" variant="ghost" onClick={() => conferma(e.id, { ignora: true })}>Non è una risposta al preventivo</Button>
+                  <Button key={n} size="sm" variant="outline" disabled={confermo} onClick={() => conferma(e.id, { esito: "accettato", ipotesi: n })}>Accetta la {n}ª</Button>)}
+              </> : <Button size="sm" variant="destructive" disabled={confermo} onClick={() => conferma(e.id, { esito: "rifiutato" })}>Sì, rifiuta</Button>}
+              <Button size="sm" variant="ghost" disabled={confermo} onClick={() => conferma(e.id, { ignora: true })}>Non è una risposta al preventivo</Button>
             </div>
           </div>
         );
@@ -287,14 +295,16 @@ function ChatChatbot() {
   const dati = useMemo(() => datiCliente(msgs || []), [msgs]);
   const nomeDi = useNomi((conv || []).map((x) => x.phone_number));
 
+  const [creando, setCreando] = useState(false);   // 05/12/2026: come sopra, niente richieste doppie col doppio clic
   async function creaRichiesta() {
-    if (!sel) return;
+    if (!sel || creando) return;
     const ultimi = (msgs || []).filter((m) => m.direction === "inbound" && m.body).slice(-8).map((m) => `${ora(m.created_at)} ${m.body}`).join("\n");
+    setCreando(true);
     try {
       const r = await assRichiestaNuova({ telefono: sel, nome: dati.nome || nomeDi(sel)?.nome || c?.sender_name || null, email: dati.email,
         problema: null, conversazione: ultimi, origine: "whatsapp_staff" });
       toast.success(`Richiesta R-${String(r.id).slice(0, 6).toUpperCase()} creata: la trovi in «Schede assistenza» → «Richieste da WhatsApp»`);
-    } catch (e) { toastErrore(e); }
+    } catch (e) { toastErrore(e); } finally { setCreando(false); }
   }
   async function invia() {
     if (!sel || !testo.trim()) return;
@@ -336,7 +346,7 @@ function ChatChatbot() {
                 <div><span className="text-muted-foreground">Email:</span> <b>{dati.email || "—"}</b></div>
               </div>
               <span className="ml-auto flex gap-1.5">
-                <Button size="sm" onClick={creaRichiesta}><UserPlus />Crea richiesta di assistenza</Button>
+                <Button size="sm" disabled={creando} onClick={creaRichiesta}><UserPlus />Crea richiesta di assistenza</Button>
                 <Button size="sm" variant="outline" onClick={() => window.open(`/rubrica-apple?q=${encodeURIComponent(sel.slice(-9))}`, "_blank")}>Cerca in rubrica</Button>
               </span>
             </div>

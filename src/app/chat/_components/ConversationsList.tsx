@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Search, Filter, Circle } from "lucide-react";
 import {
   listConversations,
@@ -37,6 +37,7 @@ export function ConversationsList({
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [loading, setLoading] = useState(true);
+  const vistaCaricata = useRef("");   // filtro|ricerca dell'elenco a video
 
   // Debounce della sola ricerca: digitando "mario" partivano 5 richieste, una
   // per lettera. I click sui filtri restano immediati. Audit 17/07.
@@ -52,14 +53,17 @@ export function ConversationsList({
     // mostrava i risultati della query vecchia e si rischiava di aprire la chat
     // del cliente SBAGLIATO. Ora il signal arriva davvero fino a fetch. Audit 17/07.
     const ctrl = new AbortController();
-    setLoading(true);
+    // 05/12/2026 (revisione): la rotellina solo quando cambiano filtro o ricerca. All'arrivo di un messaggio nuovo
+    // (refreshKey) l'elenco si aggiorna sul posto: prima spariva, lampeggiava e tornava in cima a ogni messaggio.
+    const vista = `${filter}|${debouncedSearch}`;
+    if (vistaCaricata.current !== vista) setLoading(true);
     const source = filter === "unread" ? undefined : filter === "all" ? undefined : filter;
     const unreadOnly = filter === "unread";
     listConversations(
       { source, search: debouncedSearch || undefined, unreadOnly },
       ctrl.signal,
     )
-      .then((res) => setConvs(res.conversations))
+      .then((res) => { vistaCaricata.current = vista; setConvs(res.conversations); })
       .catch((e: unknown) => {
         // Una richiesta abortita non e' un errore: e' gia' partita quella che
         // la sostituisce, sara' lei a impostare risultati e loading.

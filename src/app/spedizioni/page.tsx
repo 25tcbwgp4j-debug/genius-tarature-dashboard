@@ -47,8 +47,10 @@ const CAMPI: { k: keyof SpedIndirizzo; l: string; span?: string }[] = [
 type Modo = "libera" | "sessione" | "scheda";
 
 function prossimoFeriale(): string {
-  const d = new Date();
-  do { d.setDate(d.getDate() + 1); } while (d.getDay() === 0 || d.getDay() === 6);
+  // 05/12/2026 (revisione Apple): il giorno di ROMA a mezzogiorno UTC (prima toISOString dell'ora locale: tra mezzanotte e
+  // l'una/le due cadeva un giorno indietro e il venerdì notte proponeva la domenica, rifiutata dal backend)
+  const d = new Date(new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }) + "T12:00:00Z");
+  do { d.setUTCDate(d.getUTCDate() + 1); } while (d.getUTCDay() === 0 || d.getUTCDay() === 6);
   return d.toISOString().slice(0, 10);
 }
 const dataIt = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString("it-IT") : "");
@@ -132,10 +134,12 @@ function NuovaSpedizione({ stato, onFatta }: { stato: SpedStato; onFatta: () => 
     direction: direzione as "ritiro" | "riconsegna", carrier: corriere, book_pickup: prenota, pickup_date: prenota ? giorno : null,
     packages: colli, weight_kg: peso, address: ind, email: email ?? undefined, send_email: mail, send_whatsapp: wa, test: prova,
   }), [direzione, corriere, prenota, giorno, colli, peso, ind, email, mail, wa, prova]);
+  // 05/12/2026 (revisione Apple): anche colli e peso (il backend li legge: prima l'etichetta della scheda usciva sempre 1 collo, 1 kg)
   const corpoScheda = useCallback(() => ({
     operatore, corriere, direzione, indirizzo: ind, giorno_ritiro: prenota ? giorno : undefined,
     prenota: direzione === "riconsegna" ? prenota : undefined, test: prova, invia_mail: mail, stampa: !prova && banco,
-  }), [operatore, corriere, direzione, ind, prenota, giorno, prova, mail, banco]);
+    colli, peso_kg: peso,
+  }), [operatore, corriere, direzione, ind, prenota, giorno, prova, mail, banco, colli, peso]);
 
   // anteprima (indirizzo, campi mancanti, testo della mail) — dall'API giusta per il tipo di pratica
   const chiave = JSON.stringify({ modo, id: pratica?.id, tipo, corriere, giorno, ind, email, attivita, riferimento, prova });

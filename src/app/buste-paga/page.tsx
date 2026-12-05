@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight, HandCoins, Loader2, TriangleAlert } from "lucide-react";
 import { usePermessi } from "@/components/permessi";
 import { RiservatoTitolare } from "@/components/RiservatoTitolare";
-import { BarraTitolare } from "@/components/BarraTitolare";
+import { BarraTitolare, useBustePagaVisibili } from "@/components/BarraTitolare";
 import { bpAvvisi, bpDatori, bpLavoratori, type BpAvviso, type BpDatore, type BpLavoratore } from "@/lib/buste-paga";
 import { annoRoma, oggiRoma } from "@/lib/date";
 import { toastErrore } from "@/lib/errori";
@@ -28,7 +28,10 @@ const TABS: [Tab, string][] = [
 ];
 
 function Pagina() {
-  const { admin, caricato } = usePermessi();
+  // 05/12/2026: non basta essere amministratore, il backend (_solo_admin) apre la sezione solo all'account del
+  // titolare (BUSTE_PAGA_EMAILS): un altro admin vedeva la pagina e riceveva una raffica di errori 403
+  const { caricato } = usePermessi();
+  const admin = useBustePagaVisibili();
   const [tab, setTab] = useState<Tab>("presenze");
   const [datori, setDatori] = useState<BpDatore[]>([]);
   const [datoreId, setDatoreId] = useState("");

@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { fetchAPI } from "@/lib/api";
 import { toastErrore } from "@/lib/errori";
 import type { Esito, Scheda } from "@/lib/assistenza";
-import { QuandoInvio, quandoBreve, useQuando } from "./Dialoghi";
+import { MSG_PRONTO_NON_COMUNICATO, QuandoInvio, quandoBreve, useQuando } from "./Dialoghi";
 import { chiediOperatore } from "@/components/Operatore";
 
 type Cosa = "preventivo" | "pronto";
@@ -55,9 +55,20 @@ function Riga({ s, cosa, ro, operatore, onScheda }: { s: Scheda; cosa: Cosa; ro:
     onScheda(await fetchAPI(`${base}?operatore=${encodeURIComponent(operatore)}`, { method: "DELETE" })); toast.success(`${nome} programmato annullato`);
   }); };
   const subito = async () => { if (await conferma({ titolo: "Inviare adesso?", testo: `Inviare ADESSO il ${nome.toLowerCase()} al cliente?`, ok: "Invia adesso" })) chiama("subito", async () => {
-    const r: { scheda: Scheda; esito: Esito } = await fetchAPI(`${base}/invia-subito`, { method: "POST", body: JSON.stringify({ operatore }) });
+    // 05/12/2026 (revisione Apple): il backend risponde 200 anche quando NON ha mandato nulla (preventivo modificato dopo la
+    // programmazione, scheda cambiata, errore) → prima il banco vedeva comunque «inviato» in verde
+    const r: { scheda: Scheda; esito: Esito & { non_inviato?: string | boolean; errore?: string } } =
+      await fetchAPI(`${base}/invia-subito`, { method: "POST", body: JSON.stringify({ operatore }) });
     onScheda(r.scheda);
-    toast.success(`${nome} inviato` + (r.esito?.mail ? ` · mail ${r.esito.mail}` : "") + (r.esito?.whatsapp ? ` · WhatsApp ${r.esito.whatsapp}` : ""), { duration: 7000 });
+    const e = r.esito || {};
+    const dettagli = (e.mail ? ` · mail ${e.mail}` : "") + (e.whatsapp ? ` · WhatsApp ${e.whatsapp}` : "");
+    if (e.non_inviato || e.errore) {
+      toast.error(`${nome} NON inviato: ${typeof e.non_inviato === "string" ? e.non_inviato : e.errore || "la scheda è cambiata"}`, { duration: 12000 });
+    } else if (e.pronto_non_comunicato) {
+      toast.error(`${MSG_PRONTO_NON_COMUNICATO} · scheda ${s.sigla}${dettagli}`, { duration: 12000 });
+    } else {
+      toast.success(`${nome} inviato${dettagli}`, { duration: 7000 });
+    }
   }); };
   const salvaOrario = () => chiama("sposta", async () => {
     if (!q.programma || q.passato) { toast.error("Scegli un orario nel futuro"); return; }

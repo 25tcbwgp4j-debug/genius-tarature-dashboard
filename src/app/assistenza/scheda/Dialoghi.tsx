@@ -10,7 +10,7 @@ import { codiceErrore, dettaglioErrore, eServeTitolare, toastErrore } from "@/li
 import { useChiaveIncasso } from "@/lib/useChiaveIncasso";
 import { headerIdempotenza } from "@/lib/idempotenza";
 import { accessoriDaRiconsegnare, assAnteprimaMail, assAzione, assProntoControlli, type ProntoControlli, assDocUrl, assStessoModello, CANALI_OK_SCRITTO, dataOra, documentoDaConvertire, eur, lordoPaypal, pagaFineMese, type DocPdf, type PaypalFee, type Esito, type Scheda, type SchedaBreve } from "@/lib/assistenza";
-import { blocchi, ipotesiDelBlocco, isActive, parseEstimate, rowTotal, type EstimateLine } from "@/lib/assistenza-preventivo";
+import { blocchi, ipotesiDelBlocco, isActive, num, parseEstimate, rowTotal, type EstimateLine } from "@/lib/assistenza-preventivo";
 import { copia } from "./Comunicazioni";
 import { Campo, Modale, Pill, Scelta, area, campo } from "./ui";
 import { conferma } from "@/components/Conferma";
@@ -370,7 +370,9 @@ export function DialogoPronto({ s, lavorazione, totale, onClose, onInvia, paypal
   const bloccato = !ctl || (duri.length > 0 && !(forza && motivo.trim().length >= 5)) || (serveConf && !confLav) || (serveDiv && !confDiv);
   // 26/10/2026 (Christian, 63118): a costo zero niente pagamento da chiedere (né bonifico, né consuntivo, né fattura)
   // «1.197,50» e «1197.50» sono lo stesso importo (prima «1.197.50» = 0 = gratis)
-  const totNum = (() => { const t = String(tot).trim(); const n = t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t; return Number(n) || 0; })();
+  // 05/12/2026 (revisione Apple): stessa lettura del backend (leggiImporto): prima «1.200» senza virgola = 1,20 € e il PRONTO
+  // partiva al cliente con 1,20 €
+  const totNum = num(tot);
   const gratis = totNum - (Number(s.acconto) || 0) <= 0.009 || !!s.pagata;
   // 16/11/2026 (Christian, 63401): due ipotesi sommate (998 invece di 419) → il totale non può superare il preventivo
   // accettato senza la conferma esplicita (lo controlla anche il backend: blocco «importo»)

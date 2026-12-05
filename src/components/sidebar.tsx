@@ -223,8 +223,9 @@ export function Sidebar() {
   }, [vedeSchede, pathname]);
 
   useEffect(() => {
-    // messaggi non letti della chat: la chat è del titolare (l'operatore riceverebbe 403)
-    if (!admin || pathname === "/login" || pathname.startsWith("/login/")) return;
+    // messaggi non letti della chat. 05/12/2026 (revisione): dal 28/10/2026 la chat è di tutti (non più solo del
+    // titolare), ma il contatore restava caricato solo per l'amministratore: l'operatore non vedeva mai il numero.
+    if (pathname === "/login" || pathname.startsWith("/login/")) return;
     let cancelled = false;
     const fetchCount = () => {
       getStats()
@@ -239,7 +240,7 @@ export function Sidebar() {
       cancelled = true;
       clearInterval(id);
     };
-  }, [pathname, admin]);
+  }, [pathname]);
 
   // 15/11/2026 (piano 2.12): voce attiva (calcolata una volta) → aria-current, portata in vista all'apertura del menu
   const voceAttiva = voci.find((item) => pathname === item.href ||

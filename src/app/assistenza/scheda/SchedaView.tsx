@@ -804,7 +804,7 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
             } catch (e) { toastErrore(e); }
           }}>Aggiungi le spese</Button>
         </div>)}
-      <BannerRecensione s={s} ro={ro} onScelta={(az) => recensione(az)} />
+      <BannerRecensione s={s} ro={ro} busy={!!busy} onScelta={(az) => recensione(az)} />
 
       {/* azioni e PDF */}
       <div className="flex flex-wrap items-center gap-1.5 rounded-xl border bg-card p-2 shadow-sm">
@@ -1256,7 +1256,8 @@ function RiferimentiScheda({ s, v, set, ro, operatore, onApri, onCambiata, salva
 
 /** 26/10/2026 (Christian): dopo la consegna (ritirato o spedito) si sceglie se chiedere la recensione su Google
  *  (mail + WhatsApp, come per le Tarature). Solo per le consegne degli ultimi 30 giorni, una volta per scheda. */
-function BannerRecensione({ s, ro, onScelta }: { s: Scheda; ro: boolean; onScelta: (a: "invia" | "no") => void }) {
+// 05/12/2026 (revisione Apple): pulsanti spenti durante l'invio — col doppio clic partivano 2 mail e 2 WhatsApp di recensione
+function BannerRecensione({ s, ro, busy, onScelta }: { s: Scheda; ro: boolean; busy: boolean; onScelta: (a: "invia" | "no") => void }) {
   // 28/10/2026 (Christian, 63250): il pulsante compare su OGNI scheda chiusa (anche in sola lettura, anche vecchia):
   // se il cliente è soddisfatto si chiede la recensione. Prima spariva sulle schede chiuse (sola lettura) e dopo 30 giorni
   void ro;
@@ -1264,14 +1265,14 @@ function BannerRecensione({ s, ro, onScelta }: { s: Scheda; ro: boolean; onScelt
   if (s.recensione_stato === "inviata") return <div className="rounded-lg border px-3 py-1.5 text-xs text-muted-foreground">⭐ Recensione su Google chiesta{s.recensione_il ? ` il ${dataOra(s.recensione_il)}` : ""}</div>;
   if (s.recensione_stato === "non_inviare") return (
     <div className="flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs text-muted-foreground">⭐ Recensione: si era scelto di non chiederla
-      <Button size="xs" variant="outline" className="ml-auto" onClick={() => onScelta("invia")}>⭐ Chiedila adesso</Button></div>);
+      <Button size="xs" variant="outline" className="ml-auto" disabled={busy} onClick={() => onScelta("invia")}>⭐ Chiedila adesso</Button></div>);
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-xl border-2 border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-100">
       <span className="font-semibold">⭐ {s.ritirato === "SPEDITO" ? "Spedito" : s.ritirato === "RITIRATO" ? "Ritirato" : "Consegnato"}: il cliente è soddisfatto? Chiediamo una recensione su Google</span>
       <span className="text-xs">mail{s.email ? ` a ${s.email}` : " (manca)"} + WhatsApp{s.telefono ? ` a ${s.telefono}` : " (manca)"}</span>
       <span className="ml-auto flex gap-1">
-        <Button size="sm" onClick={() => onScelta("invia")}>⭐ Richiedi la recensione</Button>
-        <Button size="sm" variant="outline" onClick={() => onScelta("no")}>No</Button>
+        <Button size="sm" disabled={busy} onClick={() => onScelta("invia")}>⭐ Richiedi la recensione</Button>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => onScelta("no")}>No</Button>
       </span>
     </div>
   );

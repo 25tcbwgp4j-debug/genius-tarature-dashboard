@@ -9,6 +9,7 @@ import { useState } from "react";
 import { CheckCircle2, ClipboardCheck, Loader2, UserCog, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { dataOra, eur, nomeTecnico, STATI_RIPARAZIONE, type Scheda } from "@/lib/assistenza";
+import { num } from "@/lib/assistenza-preventivo";
 import { cn } from "@/lib/utils";
 import { Campo, Modale, Pill, Sezione, area, campo } from "./ui";
 
@@ -120,7 +121,7 @@ export function DialogoStatoRiparazione({ stato, serveRicambio, totale, onClose,
       <Button variant="outline" onClick={onClose}>Annulla</Button>
       <Button disabled={busy || (obbligatoria && !nota.trim())} onClick={async () => {
         setBusy(true);
-        try { if (await onConferma(nota.trim(), nonRip ? Number(importo.replace(",", ".")) || 0 : undefined, esito ? notaCliente.trim() : undefined,
+        try { if (await onConferma(nota.trim(), nonRip ? num(importo) : undefined /* 05/12/2026: «1.200» = 1200 € */, esito ? notaCliente.trim() : undefined,
           stato === "finita" ? lavorazione : undefined)) onClose(); } finally { setBusy(false); }
       }}>{busy && <Loader2 className="animate-spin" />}Conferma</Button>
     </>}>
