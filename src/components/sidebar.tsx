@@ -74,6 +74,7 @@ const COMUNI: Voce[] = [
   { href: "/spedizioni", label: "Spedizioni", icon: Truck },
   { href: "/telefonate", label: "Telefonate", icon: PhoneCall },
   { href: "/ordini", label: "Ordini e preventivi", icon: NotebookPen },
+  { href: "/forniture", label: "Forniture (ordini ai fornitori)", icon: Truck },
   { href: "/proforma", label: "Pro forma", icon: FileSpreadsheet },
   { href: "/magazzino", label: "Magazzino", icon: Boxes },
 ];
