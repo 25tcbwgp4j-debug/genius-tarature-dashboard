@@ -121,7 +121,8 @@ export function Dettaglio({
   const genius = f.societa === "genius";
   const manuale = manuali.includes(f.societa);
   const st = STATI[f.stato] || { label: f.stato, cls: "bg-muted" };
-  const inviabile = emessa && ["bozza", "errore", "scartata"].includes(f.stato);
+  // 05/12/2026: «da verificare» = invio senza risposta certa: il nuovo invio controlla prima se lo SdI l'ha già ricevuta
+  const inviabile = emessa && ["bozza", "errore", "scartata", "da_verificare"].includes(f.stato);
   // 05/10/2026 — PRIMA il pagamento, POI lo SdI: la bozza da incassare si invia dal pannello «Pagamento» (ultimo passo)
   const passaDalPagamento = emessa && f.stato === "bozza" && f.tipo_documento !== "TD04" && Number(f.totale) > 0.005;
   const c = f.controparte || {};
@@ -278,12 +279,13 @@ export function Dettaglio({
             )}
             <a href={fattUrlXml(f.id)}><Button size="sm" variant="outline"><FileCode2 /> XML</Button></a>
             {/* 26/10/2026 (fattura 857): la ricevuta dello SdI da mandare al cliente che dice di non aver ricevuto la fattura */}
-            {f.sdi_uuid?.startsWith("eff:") && ["consegnata", "non_consegnata", "scartata", "inviata"].includes(f.stato) && (<>
+            {f.sdi_uuid?.startsWith("eff:") && ["consegnata", "non_consegnata", "scartata", "inviata", "rifiutata"].includes(f.stato) && (<>
               <a href={fattUrlRicevutaSdi(f.id, "pdf")} target="_blank" rel="noreferrer"><Button size="sm" variant="outline"><FileCode2 /> Ricevuta SdI (PDF)</Button></a>
               <a href={fattUrlRicevutaSdi(f.id, "xml")}><Button size="sm" variant="ghost"><FileCode2 /> Ricevuta SdI (XML)</Button></a>
             </>)}
             {/* nota di credito: solo su fatture trasmesse allo SdI (come il backend); per l'operatore serve l'autorizzazione dell'admin */}
-            {emessa && f.numero && ["inviata", "consegnata", "non_consegnata"].includes(f.stato) && f.tipo_documento !== "TD04" && (
+            {/* 05/12/2026 (punto 8): anche sulla fattura RIFIUTATA dalla PA — non si reinvia, si storna con la nota di credito */}
+            {emessa && f.numero && ["inviata", "consegnata", "non_consegnata", "rifiutata"].includes(f.stato) && f.tipo_documento !== "TD04" && (
               <Button size="sm" variant="outline" disabled={!!busy || !operatore}
                 onClick={() => azione("nc", () => fattNotaCredito(f.id, operatore), (r) => { toast.success("Nota di credito preparata"); onOpen(r.id); })}>
                 <RotateCcw /> Nota di credito
@@ -888,7 +890,7 @@ function IncassoManuale({ f, residuo, operatore, busy, onCambiato }: {
 function TrasmissioneManuale({ f, busy, onCambiato }: { f: Fattura; busy: string; onCambiato: () => void }) {
   const [ident, setIdent] = useState("");
   const [data, setData] = useState(oggiRoma());
-  const [esito, setEsito] = useState<"consegnata" | "mc" | "scartata">("consegnata");
+  const [esito, setEsito] = useState<"consegnata" | "mc" | "scartata" | "rifiutata">("consegnata");
   const [nota, setNota] = useState("");
   const [lavoro, setLavoro] = useState(false);
   const trasmessaAMano = (f.sdi_uuid || "").startsWith("man:");
@@ -927,9 +929,10 @@ function TrasmissioneManuale({ f, busy, onCambiato }: { f: Fattura; busy: string
             <option value="consegnata">Consegnata (RC)</option>
             <option value="mc">Mancata consegna: nel cassetto fiscale (MC)</option>
             <option value="scartata">Scartata (NS)</option>
+            <option value="rifiutata">Rifiutata dalla Pubblica Amministrazione (NE EC02)</option>
           </select>
           <input type="date" className={campo} value={data} onChange={(e) => setData(e.target.value)} />
-          {esito === "scartata" && <input className={`${campo} w-64`} placeholder="Motivo dello scarto (codice errore)" value={nota} onChange={(e) => setNota(e.target.value)} />}
+          {(esito === "scartata" || esito === "rifiutata") && <input className={`${campo} w-64`} placeholder={esito === "rifiutata" ? "Motivo del rifiuto dell'ente" : "Motivo dello scarto (codice errore)"} value={nota} onChange={(e) => setNota(e.target.value)} />}
           <Button size="sm" variant="outline" disabled={!!busy || lavoro}
             onClick={() => esegui(() => fattEsitoManuale(f.id, { esito, data, nota: nota.trim() }), "Esito registrato")}>
             {lavoro ? <Loader2 className="animate-spin" /> : <Send />} Registra esito

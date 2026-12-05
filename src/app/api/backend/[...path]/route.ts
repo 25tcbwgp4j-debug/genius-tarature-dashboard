@@ -47,6 +47,10 @@ const FORWARDED_RES_HEADERS = new Set([
   "cache-control",
   "etag",
   "last-modified",
+  // 05/12/2026: allegati WhatsApp dei clienti (/api/chat-apple-staff/media): il backend li manda con
+  // «Content-Security-Policy: sandbox» e «nosniff»; senza inoltrarle la protezione si perdeva qui
+  "content-security-policy",
+  "x-content-type-options",
 ]);
 
 async function forward(

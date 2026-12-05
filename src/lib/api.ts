@@ -1193,6 +1193,9 @@ export interface Fattura {
   dati_ordine?: { id_documento: string; data?: string | null; num_item?: string | null; commessa?: string | null; cup?: string | null; cig?: string | null }[] | null;
   dati_ddt?: { numero: string; data: string }[] | null;
   giorni_termini?: number | null;
+  /** 05/12/2026 (revisione contabile, punto 16): ritenuta d'acconto (facoltativa) e split payment */
+  ritenuta?: { tipo: string; aliquota: number; causale: string; base_percentuale?: number; importo?: number } | null;
+  split_payment?: boolean | null;
   origine?: string; anagrafica_id?: string | null; operatore?: string | null; vista_il?: string | null;
   /** Genius Lab Gestionale: tarature | apple (solo indicazione, numerazione unica) */
   attivita?: 'tarature' | 'apple' | null; attivita_nota?: string | null;
@@ -1297,7 +1300,7 @@ export interface FattConfig { ambiente: string; configurato: boolean; fornitore:
 export async function fattTrasmessaManuale(id: string, body: { identificativo_sdi: string; data?: string }) {
   return fetchAPI(`/api/fatturazione/fatture/${id}/trasmessa-manuale`, { method: 'POST', body: JSON.stringify(body) });
 }
-export async function fattEsitoManuale(id: string, body: { esito: 'consegnata' | 'mc' | 'scartata'; data?: string; nota?: string }) {
+export async function fattEsitoManuale(id: string, body: { esito: 'consegnata' | 'mc' | 'scartata' | 'rifiutata'; data?: string; nota?: string }) {
   return fetchAPI(`/api/fatturazione/fatture/${id}/esito-manuale`, { method: 'POST', body: JSON.stringify(body) });
 }
 export interface ScontrinoArchivio {

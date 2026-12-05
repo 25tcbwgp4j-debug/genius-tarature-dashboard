@@ -527,10 +527,15 @@ function ConfermaBonifico({ id, onFine }: { id: string; onFine: () => void }) {
   async function conferma(azione: BonAzione) {
     if (!operatore) { chiediOperatore(); return; }
     if (cf.esito === "eccedenza" && !window.confirm(`${cf.testo}\n\nConfermi l'incasso? L'eccedenza di ${eur(cf.eccedenza)} resta da gestire.`)) return;
+    // 05/12/2026 (revisione contabile, punto 4): bonifico minore del dovuto → conferma esplicita del pagamento PARZIALE
+    // (prima il server rispondeva sempre 409 per scheda e sessione perché «parziale» non veniva mai mandato)
+    const parziale = cf.esito === "parziale";
+    if (parziale && !window.confirm(`${cf.testo}\n\nConfermi come pagamento PARZIALE? Resta da incassare ${eur(cf.resta_dopo)}.`)) return;
     setBusy(azione);
     try {
       const conSdi = sdi && (azione === "fattura" || azione === "ordine" || p.tipo === "scheda" || (azione === "quietanza" && p.tipo === "bozza"));
-      const r = await bonConferma(id, { operatore, azione, emetti: conSdi, crea_fattura: azione === "fattura" ? true : undefined });
+      const r = await bonConferma(id, { operatore, azione, emetti: conSdi, crea_fattura: azione === "fattura" ? true : undefined,
+        parziale: parziale || undefined });
       salvaCorreggi(null);
       if (r.scontrino) toast.success(`Scontrino di ${eur(r.scontrino.totale ?? pg.importo_da_registrare)} inviato al registratore, pagato con bonifico: il numero lo restituisce il registratore`, { duration: 10000 });
       else toast.success(r.bonifico.esito || "Bonifico registrato");

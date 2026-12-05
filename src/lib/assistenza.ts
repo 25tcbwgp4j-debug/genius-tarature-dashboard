@@ -21,7 +21,11 @@ export interface SchedaBreve {
   famiglia?: string | null; anno?: number | null; tecnico_verifica?: string | null; tecnico_riparazione?: string | null;
   verifica_stato?: "da_assegnare" | "in_corso" | "chiusa" | null; riparazione_stato?: string | null; ricambi_attesi?: RicambioAtteso[] | null;
   /** 28/10/2026: WhatsApp della scheda NON consegnati negli ultimi 14 giorni */
-  wa_falliti?: { il: string; numero: string | null; errore: string | null; testo: string }[];
+  wa_falliti?: { il: string; numero: string | null; errore: string | null; testo: string; stato?: "annullato" | "non consegnato" }[];
+  /** 05/12/2026 (revisione Apple): mail della scheda RIMBALZATE (ultimi 30 giorni), PRONTO non arrivato al cliente,
+   *  contatti con un errore probabile (email storpiata, numero noto senza WhatsApp: avviso non bloccante) */
+  mail_rimbalzate?: { il: string; a: string | null; oggetto: string | null; motivo: string | null }[];
+  pronto_non_comunicato?: boolean; avvisi_contatti?: string[];
   /** 27/10/2026: verifica del titolare sui preventivi del banco */
   preventivo_verifica?: { stato: "richiesta" | "approvato" | "da_correggere"; richiesta_da?: string; richiesta_il?: string; nota?: string | null;
     risposta?: string | null; risposta_da?: string; risposta_il?: string } | null; passaggio?: { da: string; a: string; testo: string; il: string; letto_il: string | null } | null;
@@ -371,10 +375,26 @@ export const pagaFineMese = (s: { anagrafica: Anagrafica | null; condizioni_clie
   !!s.condizioni_cliente?.pagamento_mensile || /mensil|fine\s*mese|\bf\.?m\.?\b/i.test(s.anagrafica?.pagamento_default || "");
 
 /** 24/10/2026: linea STAFF Apple 334 (WAHA) in sola lettura, messaggi arrivati dal webhook. */
-export interface StaffMsg { id: string; chat_id: string; telefono: string | null; nome: string | null; da_noi: boolean; testo: string | null; tipo: string | null; media_url: string | null; inviato_il: string | null }
-export interface StaffConv { chat_id: string; telefono: string | null; nome: string | null; ultimo: StaffMsg; n: number }
-export const assStaffConversazioni = (q = ""): Promise<{ conversazioni: StaffConv[] }> => fetchAPI(`/api/chat-apple-staff/conversazioni?q=${encodeURIComponent(q)}`);
-export const assStaffMessaggi = (chat: string): Promise<{ messaggi: StaffMsg[] }> => fetchAPI(`/api/chat-apple-staff/messaggi?chat_id=${encodeURIComponent(chat)}`);
+// 05/12/2026 (Christian): autore dei nostri messaggi, allegati (tipo, nome, descrizione, link), gruppi a parte, chi aspetta
+// risposta con l'età, elenco a pagine, ricerca anche su cliente / scheda / testo.
+export interface StaffMsg { id: string; wa_id?: string | null; chat_id: string; telefono: string | null; nome: string | null; da_noi: boolean; testo: string | null; tipo: string | null; media_url: string | null; inviato_il: string | null;
+  /** gestionale | claude | telefono (solo sui nostri messaggi; vuoto sullo storico) */ autore?: string | null; autore_chi?: string | null;
+  media_descrizione?: string | null; media_tipo?: string | null; media_etichetta?: string | null; media_nome?: string | null; /** WAHA raggiungibile dal gestionale: il file si apre */ media_apribile?: boolean }
+export interface StaffConv { chat_id: string; telefono: string | null; nome: string | null; ultimo: StaffMsg; n: number; gruppo?: boolean;
+  /** cliente in anagrafica → nome sulla scheda → rubrica 334 → nome WhatsApp più recente */ nome_mostrato?: string | null; fonte_nome?: string | null; anagrafica_id?: string | null;
+  attesa_dal?: string | null; /** «3 g», «5 h», «20 min» */ attesa_eta?: string | null; n_attesa?: number; /** con la ricerca: dove è stata trovata */ trovata_in?: string | null }
+export type StaffFiltro = "clienti" | "attesa" | "gruppi";
+export const assStaffConversazioni = (q = "", filtro: StaffFiltro = "clienti", da = 0, limite = 300): Promise<{ conversazioni: StaffConv[]; totale: number; altre: boolean }> =>
+  fetchAPI(`/api/chat-apple-staff/conversazioni?q=${encodeURIComponent(q)}&filtro=${filtro}&da=${da}&limite=${limite}`);
+export const assStaffMessaggi = (chat: string, prima = "", limite = 200): Promise<{ messaggi: StaffMsg[]; altri?: boolean }> =>
+  fetchAPI(`/api/chat-apple-staff/messaggi?chat_id=${encodeURIComponent(chat)}&limite=${limite}${prima ? `&prima=${encodeURIComponent(prima)}` : ""}`);
+/** indirizzo (stesso sito, con la sessione dell'utente) che apre l'allegato di un messaggio: il file lo scarica il backend da WAHA */
+export const assStaffMediaUrl = (waId: string): string => `/api/backend/api/chat-apple-staff/media?wa_id=${encodeURIComponent(waId)}`;
+export interface StaffRiepilogo { in_attesa: number; attesa_piu_vecchia: string | null; proposte_nuove: number;
+  proposte_ferme: { id: string; created_at: string; chat_id: string; telefono: string | null; nome: string | null; eta: string }[];
+  esiti_da_confermare: { id: string; created_at: string; chat_id: string; scheda_id: string; esito: string; sigla: string | number | null; stato_scheda: string | null; eta: string }[];
+  invii_errore: { id: string; created_at: string; chat_id: string; errore: string | null; creato_da: string | null }[]; linea_muta_dal: string | null }
+export const assStaffRiepilogo = (): Promise<StaffRiepilogo> => fetchAPI(`/api/chat-apple-staff/riepilogo`);
 /** 25/10/2026: verifica periodica del 334 — risposta PROPOSTA per chi aspetta; parte solo col clic del titolare. */
 export interface StaffProposta { id: string; created_at: string; chat_id: string; telefono: string | null; nome: string | null; testo_cliente: string | null; proposta: string | null; stato: string }
 export const assStaffProposte = (): Promise<{ proposte: StaffProposta[] }> => fetchAPI(`/api/chat-apple-staff/proposte`);

@@ -4,13 +4,14 @@
 // del negozio collegato al bot) lette dal gestionale. Al banco il cliente inquadra il QR, scrive nome e cognome e la sua
 // email: qui i dati si riconoscono da soli e con un clic diventano una RICHIESTA di assistenza (poi «Apri scheda»).
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { FilePlus2, Loader2, MessageCircle, Search, Send, Sparkles, UserPlus, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toastErrore } from "@/lib/errori";
 import { listConversations, listMessages, sendText, usaChatApple, type ChatMessage, type Conversation } from "@/lib/chat-api";
-import { assNomiNumeri, assRichiestaNuova, assStaffConversazioni, assStaffInviaProposta, assStaffMessaggi, assStaffProposte, assStaffScartaProposta, type NomeNumero, type StaffConv, type StaffMsg, type StaffProposta } from "@/lib/assistenza";
+import { assNomiNumeri, assRichiestaNuova, assStaffConversazioni, assStaffInviaProposta, assStaffMediaUrl, assStaffMessaggi, assStaffProposte, assStaffRiepilogo, assStaffScartaProposta,
+  type NomeNumero, type StaffConv, type StaffFiltro, type StaffMsg, type StaffProposta, type StaffRiepilogo } from "@/lib/assistenza";
 import { usePermessi } from "@/components/permessi";
 import { SceltaOperatore, useOperatore, chiediOperatore } from "@/components/Operatore";
 import { COLORE_STATO, ETICHETTA_STATO, assSchedaCliente, assStaffChatDelNumero, assStaffConfermaEsito, assStaffContesto, assStaffEstrai,
@@ -73,30 +74,131 @@ export default function ChatApple() {
   );
 }
 
+// ---- 05/12/2026 (Christian: «sistema tutto»): linguetta Staff 334 ----
+const PAGINA = 100;
+const AUTORE: Record<string, string> = { gestionale: "dal gestionale", claude: "Claude", telefono: "dal telefono" };
+/** chi ha scritto il nostro messaggio (vuoto sullo storico, dove non era registrato) */
+function autoreDi(m: StaffMsg): string {
+  if (!m.da_noi || !m.autore) return "";
+  const chi = m.autore_chi && m.autore !== "telefono" && !/^claude$/i.test(m.autore_chi) ? ` · ${m.autore_chi}` : "";
+  return `${AUTORE[m.autore] || m.autore}${chi}`;
+}
+/** anteprima nell'elenco: testo, oppure «📎 Foto — descrizione» (prima «[media]») */
+function anteprima(u: StaffMsg): string {
+  if (u.testo) return u.testo;
+  if (u.tipo === "media" || u.media_tipo) return `📎 ${u.media_etichetta || "Allegato"}${u.media_descrizione ? ` — ${u.media_descrizione}` : u.media_nome ? ` — ${u.media_nome}` : ""}`;
+  return `[${u.tipo || "messaggio"}]`;
+}
+function EtichettaFonte({ f }: { f?: string | null }) {
+  if (!f || f === "whatsapp" || f === "gruppo") return null;
+  return <span className={`shrink-0 rounded px-1 text-[10px] ${f === "cliente" || f === "scheda" ? "bg-emerald-100 text-emerald-900" : "bg-slate-100 text-slate-700"}`}>{f}</span>;
+}
+
+/** Allegato di un messaggio: tipo, nome del file, descrizione (letta dall'AI) e — se il gestionale raggiunge WAHA — il link per aprirlo. */
+function Allegato({ m }: { m: StaffMsg }) {
+  if (m.tipo !== "media" && !m.media_tipo) return null;
+  return (
+    <div className="mt-0.5 rounded border bg-background/60 px-2 py-1 text-xs">
+      <div className="flex flex-wrap items-center gap-x-2"><b>📎 {m.media_etichetta || "Allegato"}</b>
+        {m.media_nome && <span className="break-all text-muted-foreground">{m.media_nome}</span>}
+        {m.media_apribile && m.wa_id ? <a className="font-medium text-blue-700 underline dark:text-blue-400" href={assStaffMediaUrl(m.wa_id)} target="_blank" rel="noreferrer">Apri</a>
+          : <span className="text-muted-foreground">(il file si apre dal telefono del negozio)</span>}
+      </div>
+      {m.media_descrizione && <div className="mt-0.5 whitespace-pre-line text-muted-foreground">{m.media_descrizione}</div>}
+    </div>
+  );
+}
+
+/** In cima alla pagina: cosa è fermo (proposte mai inviate, risposte ai preventivi da confermare, invii non riusciti, linea muta). */
+function Fermi({ r, apri }: { r: StaffRiepilogo | null; apri: (chat: string) => void }) {
+  const [aperto, setAperto] = useState<null | "proposte" | "esiti" | "errori">(null);
+  if (!r) return null;
+  const voci = ([
+    ["proposte", `Proposte ferme da più di un giorno`, r.proposte_ferme.length],
+    ["esiti", `Risposte ai preventivi da confermare`, r.esiti_da_confermare.length],
+    ["errori", `Invii non riusciti (14 giorni)`, r.invii_errore.length],
+  ] as const).filter((v) => v[2] > 0);
+  if (!voci.length && !r.linea_muta_dal) return null;
+  const riga = "flex min-h-9 w-full flex-wrap items-baseline gap-x-2 border-b px-1 py-1 text-left text-xs last:border-b-0 hover:bg-amber-100/60 dark:hover:bg-amber-900/30";
+  return (
+    <div className="rounded-xl border border-amber-300 bg-amber-50 p-2 text-sm dark:border-amber-700 dark:bg-amber-950/30">
+      {r.linea_muta_dal && <div className="mb-1 rounded bg-red-600 px-2 py-1 text-xs font-semibold text-white">🔇 Linea 334 muta: nessun messaggio in arrivo dal {ora(r.linea_muta_dal)}. Controllare il telefono della linea.</div>}
+      <div className="flex flex-wrap gap-1.5">
+        {voci.map(([k, l, n]) => (
+          <button key={k} type="button" onClick={() => setAperto(aperto === k ? null : k)} className={`rounded-lg border border-amber-400 px-2 py-1 text-xs font-medium ${aperto === k ? "bg-amber-500 text-white" : "bg-background hover:bg-amber-100 dark:hover:bg-amber-900/40"}`}>
+            {l} <span className={`ml-1 rounded-full px-1.5 ${aperto === k ? "bg-white text-amber-700" : "bg-amber-500 text-white"}`}>{n}</span>
+          </button>
+        ))}
+      </div>
+      {aperto && <div className="mt-1.5 max-h-56 overflow-y-auto rounded-lg border bg-background">
+        {aperto === "proposte" && r.proposte_ferme.map((p) => (
+          <button key={p.id} type="button" className={riga} onClick={() => apri(p.chat_id)}><b>{p.nome || `+${p.telefono || ""}`}</b><span className="text-amber-800 dark:text-amber-300">proposta pronta da {p.eta}</span><span className="text-muted-foreground">apri la chat: invia o scarta</span></button>))}
+        {aperto === "esiti" && r.esiti_da_confermare.map((e) => (
+          <button key={e.id} type="button" className={riga} onClick={() => apri(e.chat_id)}><b>Scheda {e.sigla || "?"}</b><span>forse {e.esito === "accettato" ? "ACCETTA" : "RIFIUTA"}</span><span className="text-amber-800 dark:text-amber-300">da {e.eta}</span>
+            <span className="text-muted-foreground">scheda ora: {ETICHETTA_STATO[e.stato_scheda || ""] || e.stato_scheda || "—"} · solleciti automatici sospesi finché non confermi</span></button>))}
+        {aperto === "errori" && r.invii_errore.map((u) => (
+          <button key={u.id} type="button" className={riga} onClick={() => apri(u.chat_id)}><b>{u.chat_id.endsWith("@g.us") ? "Gruppo" : `+${u.chat_id.split("@")[0]}`}</b><span>{ora(u.created_at)}</span><span className="break-all text-red-700 dark:text-red-400">{u.errore || "errore"}</span></button>))}
+      </div>}
+    </div>
+  );
+}
+
 function ChatStaff() {
   const [conv, setConv] = useState<StaffConv[] | null>(null);
+  const [totale, setTotale] = useState(0);
   const [q, setQ] = useState("");
+  const [cerca, setCerca] = useState("");          // testo cercato davvero (dopo una pausa nella digitazione)
+  const [filtro, setFiltro] = useState<StaffFiltro>("clienti");
+  const [pagine, setPagine] = useState(1);
   const [sel, setSel] = useState<string | null>(null);
+  const [fuoriElenco, setFuoriElenco] = useState<StaffConv | null>(null);   // chat aperta che non è nella pagina caricata
   const [msgs, setMsgs] = useState<StaffMsg[] | null>(null);
-  useEffect(() => { const f = () => assStaffConversazioni(q).then((r) => setConv(r.conversazioni)).catch(toastErrore); f(); const t = setInterval(() => { if (puoAggiornare()) f(); }, 15000); return () => clearInterval(t); }, [q]);
-  useEffect(() => { if (sel) { setMsgs(null); assStaffMessaggi(sel).then((r) => setMsgs(r.messaggi)).catch(toastErrore); } }, [sel]);
+  const [altriMsg, setAltriMsg] = useState(false);
+  const [riep, setRiep] = useState<StaffRiepilogo | null>(null);
+  const [pannello, setPannello] = useState(false);  // su telefono: «Cliente e schede» chiuso finché non serve
+  useEffect(() => { const t = setTimeout(() => { setCerca(q.trim()); setPagine(1); }, 350); return () => clearTimeout(t); }, [q]);
+  // 05/12/2026: elenco a pagine di 100 («Carica altre»): prima il server ne dava 300 su 791 e le altre non si vedevano mai
+  const giro = useRef(0);
+  const caricaConv = useCallback(async () => {
+    const n = ++giro.current;
+    let tutte: StaffConv[] = [], tot = 0;
+    for (let da = 0; da < pagine * PAGINA; da += 300) {
+      const r = await assStaffConversazioni(cerca, filtro, da, Math.min(300, pagine * PAGINA - da));
+      tutte = tutte.concat(r.conversazioni); tot = r.totale ?? tutte.length;
+      if (!r.altre) break;
+    }
+    if (n === giro.current) { setConv(tutte); setTotale(tot); }
+  }, [cerca, filtro, pagine]);
+  useEffect(() => { caricaConv().catch(toastErrore); const t = setInterval(() => { if (puoAggiornare()) caricaConv().catch(() => {}); }, 15000); return () => clearInterval(t); }, [caricaConv]);
+  const caricaRiep = () => assStaffRiepilogo().then(setRiep).catch(() => {});
+  useEffect(() => { caricaRiep(); const t = setInterval(() => { if (puoAggiornare()) caricaRiep(); }, 60000); return () => clearInterval(t); }, []);
+  useEffect(() => { if (sel) { setMsgs(null); setPannello(false); assStaffMessaggi(sel).then((r) => { setMsgs(r.messaggi); setAltriMsg(!!r.altri); }).catch(toastErrore); } }, [sel]);
+  async function precedenti() {
+    if (!sel || !msgs?.[0]?.inviato_il) return;
+    try { const r = await assStaffMessaggi(sel, msgs[0].inviato_il); setMsgs([...r.messaggi, ...msgs]); setAltriMsg(!!r.altri); } catch (e) { toastErrore(e); }
+  }
   // 25/10/2026: aperta dalla scheda di assistenza («Chat WhatsApp») → si seleziona la chat di quel numero
   useEffect(() => {
     const tel = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("tel") : null;
     if (tel) assStaffChatDelNumero(tel).then((r) => { if (r.chat[0]) setSel(r.chat[0]); else toast.message(`Nessuna chat sul 334 con il numero ${tel}`); }).catch(() => {});
   }, []);
-  // 25/10/2026: risposte proposte dalla verifica periodica (ogni 10 minuti): chi aspetta va in cima
+  // 25/10/2026: risposte proposte dalla verifica periodica (ogni 10 minuti)
   const [proposte, setProposte] = useState<StaffProposta[]>([]);
   const caricaProposte = () => assStaffProposte().then((r) => setProposte(r.proposte)).catch(() => {});
   useEffect(() => { caricaProposte(); const t = setInterval(() => { if (puoAggiornare()) caricaProposte(); }, 15000); return () => clearInterval(t); }, []);
   const propDi = (chat: string) => proposte.find((p) => p.chat_id === chat);
-  // 04/11/2026: sempre in ordine di tempo (prima le chat con proposta restavano in cima e nascondevano i clienti appena arrivati)
-  const [soloAttesa, setSoloAttesa] = useState(false);
-  const inAttesa = useMemo(() => (conv || []).filter((x) => propDi(x.chat_id)).length, [conv, proposte]); // eslint-disable-line react-hooks/exhaustive-deps
-  const ordinate = useMemo(() => (soloAttesa ? (conv || []).filter((x) => propDi(x.chat_id)) : conv || []), [conv, proposte, soloAttesa]); // eslint-disable-line react-hooks/exhaustive-deps
-  const c = conv?.find((x) => x.chat_id === sel) || null;
+  // 05/12/2026: la chat aperta da un link (?tel=) o dal riquadro in cima può non essere tra quelle caricate → la si chiede a parte
+  const inElenco = conv?.find((x) => x.chat_id === sel) || null;
+  useEffect(() => {
+    if (!sel || !conv || inElenco) return;
+    if (fuoriElenco?.chat_id === sel) return;
+    assStaffConversazioni(sel.split("@")[0], sel.endsWith("@g.us") ? "gruppi" : "clienti", 0, 20)
+      .then((r) => setFuoriElenco(r.conversazioni.find((x) => x.chat_id === sel) || { chat_id: sel, telefono: sel.split("@")[0], nome: null, n: 0, gruppo: sel.endsWith("@g.us"), ultimo: {} as StaffMsg }))
+      .catch(() => {});
+  }, [sel, conv, inElenco]); // eslint-disable-line react-hooks/exhaustive-deps
+  const c = inElenco || (fuoriElenco?.chat_id === sel ? fuoriElenco : null);
   const dati = useMemo(() => datiCliente((msgs || []).map((m) => ({ direction: m.da_noi ? "outbound" : "inbound", body: m.testo } as ChatMessage))), [msgs]);
-  const nomeDi = useNomi((conv || []).map((x) => x.telefono || ""));
+  const nomeDi = (x: StaffConv) => x.nome_mostrato || x.nome || `+${x.telefono}`;
   // 05/12/2026 (revisione Apple): pulsante spento durante la creazione (col doppio clic nascevano due richieste)
   const [creando, setCreando] = useState(false);
   async function creaRichiesta() {
@@ -108,50 +210,77 @@ function ChatStaff() {
       toast.success(`Richiesta R-${String(r.id).slice(0, 6).toUpperCase()} creata: la trovi in «Schede assistenza» → «Richieste da WhatsApp»`);
     } catch (e) { toastErrore(e); } finally { setCreando(false); }
   }
+  const cambiaFiltro = (f: StaffFiltro) => { setFiltro(f); setPagine(1); setConv(null); };
   return (
-    <div className="flex h-[calc(100vh-5rem)] gap-3">
-      {/* 26/10/2026: su telefono (app iPhone) si vede o l'elenco o la conversazione, a tutto schermo */}
-      <div className={`${sel ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col rounded-xl border bg-card md:w-80`}>
-        <div className="border-b p-2">
-          <div className="mb-1 px-1 text-xs text-muted-foreground">Storico recuperato il 26/10: rivenditori ultimi 2 mesi, altri clienti ultimo mese; poi tutto in diretta. In cima gli ultimi messaggi.</div>
-          <input className="h-9 w-full rounded-md border bg-background px-2 text-sm" placeholder="Cerca nome o numero" value={q} onChange={(e) => setQ(e.target.value)} />
-          <Button size="sm" variant={soloAttesa ? "default" : "outline"} className="mt-1 w-full" onClick={() => setSoloAttesa((v) => !v)}>{soloAttesa ? "Mostra tutte le chat" : `Solo chi aspetta risposta (${inAttesa})`}</Button>
-        </div>
-        <div className="flex-1 overflow-y-auto">
-          {!conv ? <div className="p-4 text-center"><Loader2 className="inline animate-spin" /></div> : !conv.length ? <div className="p-4 text-sm text-muted-foreground">Ancora nessun messaggio.</div> : ordinate.map((x) => (
-            <button key={x.chat_id} type="button" onClick={() => setSel(x.chat_id)} className={`block w-full border-b px-3 py-2 text-left text-sm hover:bg-muted ${sel === x.chat_id ? "bg-muted" : ""}`}>
-              <div className="flex items-center gap-2"><b className="truncate">{nomeDi(x.telefono)?.nome || x.nome || `+${x.telefono}`}</b><Etichetta n={nomeDi(x.telefono)} /><span className="ml-auto shrink-0 text-[10px] text-muted-foreground">{x.ultimo.inviato_il ? ora(x.ultimo.inviato_il) : ""}</span></div>
-              <div className="truncate text-xs text-muted-foreground">{x.ultimo.da_noi ? "↪ " : ""}{x.ultimo.testo || `[${x.ultimo.tipo}]`}</div>
-              {propDi(x.chat_id) && <div className="mt-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">💬 Aspetta risposta · proposta pronta</div>}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className={`${sel ? "flex" : "hidden md:flex"} min-w-0 flex-1 flex-col rounded-xl border bg-card`}>
-        {!c ? <div className="m-auto text-sm text-muted-foreground">Scegli una conversazione</div> : (
-          <>
-            <div className="flex flex-wrap items-center gap-3 border-b p-3">
-              <Button size="sm" variant="ghost" className="md:hidden" onClick={() => setSel(null)}>← Chat</Button>
-              <div><div className="font-semibold">{c.nome || `+${c.telefono}`}</div><div className="text-xs text-muted-foreground">+{c.telefono}</div></div>
-              <div className="rounded-lg border bg-muted/40 px-3 py-1.5 text-xs">
-                <div><span className="text-muted-foreground">Nome:</span> <b>{dati.nome || c.nome || "—"}</b></div>
-                <div><span className="text-muted-foreground">Email:</span> <b>{dati.email || "—"}</b></div>
-              </div>
-              <Button size="sm" className="ml-auto" disabled={creando} onClick={creaRichiesta}><UserPlus />Crea richiesta di assistenza</Button>
-            </div>
-            <PannelloCliente key={c.chat_id} chat={c.chat_id} nomeChat={dati.nome || c.nome} emailChat={dati.email} passwordChat={dati.password} />
-            <div className="flex-1 space-y-1.5 overflow-y-auto p-3">
-              {!msgs ? <div className="text-center"><Loader2 className="inline animate-spin" /></div> : msgs.map((m) => (
-                <div key={m.id} className={`max-w-[75%] rounded-lg px-3 py-1.5 text-sm ${m.da_noi ? "ml-auto bg-emerald-100 dark:bg-emerald-900/40" : "bg-muted"}`}>
-                  {m.testo ? <div className="whitespace-pre-line break-words">{m.testo}</div> : <div className="italic text-muted-foreground">[{m.tipo}]</div>}
-                  <div className="mt-0.5 text-right text-[10px] text-muted-foreground">{m.inviato_il ? ora(m.inviato_il) : ""}</div>
-                </div>
+    <div className="space-y-2">
+      {/* su telefono, con una conversazione aperta, il riquadro in cima lascia tutto lo schermo alla chat */}
+      <div className={sel ? "hidden md:block" : ""}><Fermi r={riep} apri={setSel} /></div>
+      <div className="flex h-[calc(100vh-5rem)] gap-3">
+        {/* 26/10/2026: su telefono (app iPhone) si vede o l'elenco o la conversazione, a tutto schermo */}
+        <div className={`${sel ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col rounded-xl border bg-card md:w-80`}>
+          <div className="border-b p-2">
+            <input className="h-9 w-full rounded-md border bg-background px-2 text-sm" placeholder="Cerca nome, cliente, scheda, numero o testo" value={q} onChange={(e) => setQ(e.target.value)} />
+            {/* 05/12/2026: gruppi dei tecnici fuori dai clienti (linguetta a parte); chi aspetta: dal più vecchio, senza i «grazie» */}
+            <div className="mt-1 grid grid-cols-3 gap-1">
+              {([["clienti", "Clienti"], ["attesa", `Aspettano${riep ? ` (${riep.in_attesa})` : ""}`], ["gruppi", "Gruppi"]] as const).map(([k, l]) => (
+                <Button key={k} size="sm" variant={filtro === k ? "default" : "outline"} className="min-h-9 px-1 text-xs" onClick={() => cambiaFiltro(k)}>{l}</Button>
               ))}
             </div>
-            {propDi(c.chat_id) ? <RispostaProposta key={propDi(c.chat_id)!.id} p={propDi(c.chat_id)!} fatto={() => { caricaProposte(); assStaffMessaggi(c.chat_id).then((r) => setMsgs(r.messaggi)).catch(() => {}); }} />
-              : <div className="border-t p-2 text-xs text-muted-foreground">Nessuna risposta in sospeso. Dal telefono del negozio si risponde come sempre; il gestionale propone una risposta a chi aspetta da qualche minuto.</div>}
-          </>
-        )}
+            {filtro === "attesa" && <div className="mt-1 px-1 text-[11px] text-muted-foreground">Ultimo messaggio del cliente senza nostra risposta (ultimi 30 giorni), dal più vecchio. Non contano «grazie», «ok» e faccine.</div>}
+          </div>
+          <div className="flex-1 overflow-y-auto">
+            {!conv ? <div className="p-4 text-center"><Loader2 className="inline animate-spin" /></div> : !conv.length ? <div className="p-4 text-sm text-muted-foreground">{cerca ? "Nessuna chat trovata." : filtro === "attesa" ? "Nessuno aspetta una risposta." : "Ancora nessun messaggio."}</div> : conv.map((x) => (
+              <button key={x.chat_id} type="button" onClick={() => setSel(x.chat_id)} className={`block w-full border-b px-3 py-2 text-left text-sm hover:bg-muted ${sel === x.chat_id ? "bg-muted" : ""}`}>
+                <div className="flex items-center gap-2"><b className="truncate">{nomeDi(x)}</b><EtichettaFonte f={x.fonte_nome} /><span className="ml-auto shrink-0 text-[10px] text-muted-foreground">{x.ultimo.inviato_il ? ora(x.ultimo.inviato_il) : ""}</span></div>
+                <div className="truncate text-xs text-muted-foreground">{x.ultimo.da_noi ? "↪ " : ""}{anteprima(x.ultimo)}</div>
+                {filtro === "attesa" && x.attesa_eta && <div className="mt-0.5"><span className="rounded bg-amber-500 px-1.5 py-0.5 text-[11px] font-semibold text-white">aspetta da {x.attesa_eta}</span>{(x.n_attesa || 0) > 1 && <span className="ml-1 text-[11px] text-muted-foreground">{x.n_attesa} messaggi</span>}</div>}
+                {x.trovata_in && x.trovata_in !== "nome o numero" && <div className="mt-0.5 text-[11px] text-muted-foreground">trovata in: {x.trovata_in}</div>}
+                {propDi(x.chat_id) && <div className="mt-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">💬 Proposta di risposta pronta</div>}
+              </button>
+            ))}
+            {conv && conv.length < totale && <div className="p-2"><Button size="sm" variant="outline" className="w-full" onClick={() => setPagine((p) => p + 1)}>Carica altre ({conv.length} di {totale})</Button></div>}
+            {conv && conv.length > 0 && conv.length >= totale && <div className="p-2 text-center text-[11px] text-muted-foreground">{totale} chat · storico dal recupero del 26/10, poi tutto in diretta</div>}
+          </div>
+        </div>
+        <div className={`${sel ? "flex" : "hidden md:flex"} min-w-0 flex-1 flex-col rounded-xl border bg-card`}>
+          {!c ? <div className="m-auto text-sm text-muted-foreground">{sel ? <Loader2 className="inline animate-spin" /> : "Scegli una conversazione"}</div> : (
+            <>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b p-2 md:p-3">
+                <Button size="sm" variant="ghost" className="min-h-10 md:hidden" onClick={() => setSel(null)}>← Chat</Button>
+                <div className="min-w-0 flex-1 md:flex-none"><div className="flex items-center gap-2 font-semibold"><span className="truncate">{nomeDi(c)}</span><EtichettaFonte f={c.fonte_nome} /></div>
+                  <div className="truncate text-xs text-muted-foreground">{c.gruppo ? "gruppo WhatsApp" : `+${c.telefono}`}{c.nome && c.nome !== nomeDi(c) ? ` · su WhatsApp: ${c.nome}` : ""}</div></div>
+                {!c.gruppo && <>
+                  <div className="hidden rounded-lg border bg-muted/40 px-3 py-1.5 text-xs md:block">
+                    <div><span className="text-muted-foreground">Nome:</span> <b>{dati.nome || c.nome || "—"}</b></div>
+                    <div><span className="text-muted-foreground">Email:</span> <b>{dati.email || "—"}</b></div>
+                  </div>
+                  <Button size="sm" variant="outline" className="min-h-10 md:hidden" onClick={() => setPannello((v) => !v)}>{pannello ? "Chiudi" : "Cliente e schede"}</Button>
+                  <Button size="sm" className="ml-auto hidden md:inline-flex" disabled={creando} onClick={creaRichiesta}><UserPlus />Crea richiesta di assistenza</Button>
+                </>}
+              </div>
+              {!c.gruppo && <div className={pannello ? "" : "hidden md:block"}>
+                <div className="border-b p-2 md:hidden"><Button size="sm" className="w-full" disabled={creando} onClick={creaRichiesta}><UserPlus />Crea richiesta di assistenza</Button></div>
+                <PannelloCliente key={c.chat_id} chat={c.chat_id} nomeChat={dati.nome || c.nome} emailChat={dati.email} passwordChat={dati.password} />
+              </div>}
+              <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-3">
+                {msgs && altriMsg && <div className="text-center"><Button size="sm" variant="outline" onClick={precedenti}>Carica i messaggi precedenti</Button></div>}
+                {!msgs ? <div className="text-center"><Loader2 className="inline animate-spin" /></div> : msgs.map((m) => (
+                  <div key={m.id} className={`max-w-[88%] rounded-lg px-3 py-1.5 text-sm md:max-w-[75%] ${m.da_noi ? "ml-auto bg-emerald-100 dark:bg-emerald-900/40" : "bg-muted"}`}>
+                    {m.testo && <div className="whitespace-pre-line break-words">{m.testo}</div>}
+                    {/* 05/12/2026: allegati con tipo, nome, descrizione e link (prima solo «[media]») */}
+                    <Allegato m={m} />
+                    {!m.testo && m.tipo !== "media" && !m.media_tipo && <div className="italic text-muted-foreground">[{m.tipo}]</div>}
+                    {/* 05/12/2026: accanto all'ora, chi ha scritto il nostro messaggio (gestionale / Claude / telefono del banco) */}
+                    <div className="mt-0.5 text-right text-[10px] text-muted-foreground">{m.inviato_il ? ora(m.inviato_il) : ""}{autoreDi(m) ? ` · ${autoreDi(m)}` : ""}</div>
+                  </div>
+                ))}
+              </div>
+              {c.gruppo ? <div className="border-t p-2 text-xs text-muted-foreground">Gruppo interno: qui si vedono gli avvisi mandati dal gestionale ai tecnici (sola lettura).</div>
+                : propDi(c.chat_id) ? <RispostaProposta key={propDi(c.chat_id)!.id} p={propDi(c.chat_id)!} fatto={() => { caricaProposte(); caricaRiep(); assStaffMessaggi(c.chat_id).then((r) => { setMsgs(r.messaggi); setAltriMsg(!!r.altri); }).catch(() => {}); }} />
+                : <div className="border-t p-2 text-xs text-muted-foreground">Nessuna risposta in sospeso. Dal telefono del negozio si risponde come sempre; il gestionale propone una risposta a chi aspetta da qualche minuto.</div>}
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -47,13 +47,20 @@ function RigaScheda({ s, extra }: { s: SchedaBreve; extra?: React.ReactNode }) {
 
 const MAX_RIGHE = 10;   // la home resta corta anche su iPhone: il resto è nelle schede assistenza
 
-function Elenco({ titolo, schede, vuoto, extra, href = "/assistenza" }: { titolo: React.ReactNode; schede: SchedaBreve[] | null; vuoto: string; extra?: (s: SchedaBreve) => React.ReactNode; href?: string }) {
-  const altre = (schede?.length || 0) - MAX_RIGHE;
+// 05/12/2026 (revisione Apple): un errore del backend NON è «nessuna scheda». Prima `r?.schede || []` trasformava un
+// 500/timeout in lista vuota e la home diceva «Nessuna scheda pronta da incassare»: ora la lista dice che non si è caricata.
+type Lista = SchedaBreve[] | null | "errore";
+const lista = (r: { schede?: SchedaBreve[] } | null): Lista => (r ? r.schede || [] : "errore");
+const conta = (l: Lista) => (Array.isArray(l) ? ` (${l.length})` : "");
+
+function Elenco({ titolo, schede, vuoto, extra, href = "/assistenza" }: { titolo: React.ReactNode; schede: Lista; vuoto: string; extra?: (s: SchedaBreve) => React.ReactNode; href?: string }) {
+  const altre = (Array.isArray(schede) ? schede.length : 0) - MAX_RIGHE;
   return (
     <Card>
       <div className="p-4 border-b font-semibold">{titolo}</div>
       <div className="divide-y">
         {schede === null ? <p className="p-4 text-sm text-gray-500">Caricamento…</p>
+          : schede === "errore" ? <p className="p-4 text-sm font-medium text-red-700 dark:text-red-300">Elenco non caricato: il server non ha risposto. Ricarica la pagina o apri le schede assistenza.</p>
           : schede.length === 0 ? <p className="p-4 text-sm text-gray-500">{vuoto}</p>
           : schede.slice(0, MAX_RIGHE).map((s) => <RigaScheda key={s.id} s={s} extra={extra?.(s)} />)}
         {altre > 0 && <Link href={href} className="block p-3 text-sm text-blue-700 dark:text-blue-300 hover:underline">… e altre {altre}: apri le schede assistenza</Link>}
@@ -71,12 +78,12 @@ export function HomeApple() {
   // 13/11/2026 (revisione): le due liste usano le STESSE regole del cruscotto (fasi «da_pagare» e «pagati» del backend).
   // Prima la lista prendeva tutte le schede in stato «pronto» (52, comprese quelle a 0 € in garanzia e quelle da ritirare
   // o spedire) mentre il riquadro diceva «21 Pronti da pagare»: due numeri diversi per la stessa cosa.
-  const [daPagare, setDaPagare] = useState<SchedaBreve[] | null>(null);
-  const [pagate, setPagate] = useState<SchedaBreve[] | null>(null);
+  const [daPagare, setDaPagare] = useState<Lista>(null);
+  const [pagate, setPagate] = useState<Lista>(null);
   // 15/11/2026 (Christian): le schede a € 0 (garanzia) non sono «pagate»: lista a parte «senza nulla da pagare»
-  const [aZero, setAZero] = useState<SchedaBreve[] | null>(null);
-  const [daPrev, setDaPrev] = useState<SchedaBreve[] | null>(null);
-  const [ultime, setUltime] = useState<SchedaBreve[] | null>(null);
+  const [aZero, setAZero] = useState<Lista>(null);
+  const [daPrev, setDaPrev] = useState<Lista>(null);
+  const [ultime, setUltime] = useState<Lista>(null);
   const [cassa, setCassa] = useState<{ n: number; totale: number } | null>(null);
   const [bonifici, setBonifici] = useState<number | null>(null);
   const [bozze, setBozze] = useState<number | null>(null);
@@ -89,11 +96,11 @@ export function HomeApple() {
       setCfg(c);
       if (!c?.visibile) return;
       leggi<{ fasi: FaseCruscotto[]; gruppi?: GruppoCruscotto[]; sotto_in_riga?: Record<string, string[]>; tecnici: { codice: string; nome: string }[] }>("/api/assistenza/cruscotto").then(set((r) => setCruscotto(r)));
-      leggi<{ schede: SchedaBreve[] }>("/api/assistenza/schede?fase=da_pagare&limit=500").then(set((r) => setDaPagare(r?.schede || [])));
-      leggi<{ schede: SchedaBreve[] }>("/api/assistenza/schede?fase=pagati&limit=500").then(set((r) => setPagate(r?.schede || [])));
-      leggi<{ schede: SchedaBreve[] }>("/api/assistenza/schede?fase=zero&limit=500").then(set((r) => setAZero(r?.schede || [])));
-      leggi<{ schede: SchedaBreve[] }>("/api/assistenza/schede?stato=da_preventivare&limit=10").then(set((r) => setDaPrev(r?.schede || [])));
-      leggi<{ schede: SchedaBreve[] }>("/api/assistenza/schede?stato=tutte&limit=10").then(set((r) => setUltime(r?.schede || [])));
+      leggi<{ schede: SchedaBreve[] }>("/api/assistenza/schede?fase=da_pagare&limit=500").then(set((r) => setDaPagare(lista(r))));
+      leggi<{ schede: SchedaBreve[] }>("/api/assistenza/schede?fase=pagati&limit=500").then(set((r) => setPagate(lista(r))));
+      leggi<{ schede: SchedaBreve[] }>("/api/assistenza/schede?fase=zero&limit=500").then(set((r) => setAZero(lista(r))));
+      leggi<{ schede: SchedaBreve[] }>("/api/assistenza/schede?stato=da_preventivare&limit=10").then(set((r) => setDaPrev(lista(r))));
+      leggi<{ schede: SchedaBreve[] }>("/api/assistenza/schede?stato=tutte&limit=10").then(set((r) => setUltime(lista(r))));
     }));
     leggi<{ scontrini: unknown[]; totale: number }>("/api/cassa/scontrini?attivita=apple").then(set((r) => setCassa(r ? { n: r.scontrini?.length || 0, totale: r.totale || 0 } : null)));
     leggi<{ da_gestire: number }>("/api/bonifici/stato").then(set((r) => setBonifici(r ? r.da_gestire : null)));
@@ -181,13 +188,13 @@ export function HomeApple() {
 
       {visibili && (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-          <Elenco titolo={<span className="flex items-center gap-2"><Euro className="w-4 h-4" /> Pronti da pagare (da ritirare + da spedire){daPagare ? ` (${daPagare.length})` : ""}</span>}
+          <Elenco titolo={<span className="flex items-center gap-2"><Euro className="w-4 h-4" /> Pronti da pagare (da ritirare + da spedire){conta(daPagare)}</span>}
             schede={daPagare} href="/assistenza?fase=da_pagare" vuoto="Nessuna scheda pronta da incassare."
             extra={(s) => { const imp = s.totale_lavorazione ?? s.preventivo_totale;
               return imp == null ? <span className="text-xs text-amber-700 dark:text-amber-300">importo da indicare</span> : <span className="text-sm font-medium tabular-nums">{eur(imp)}</span>; }} />
-          <Elenco titolo={<span className="flex items-center gap-2"><PackageCheck className="w-4 h-4" /> Pronti pagati, da ritirare o spedire{pagate ? ` (${pagate.length})` : ""}</span>}
+          <Elenco titolo={<span className="flex items-center gap-2"><PackageCheck className="w-4 h-4" /> Pronti pagati, da ritirare o spedire{conta(pagate)}</span>}
             schede={pagate} href="/assistenza?fase=pagati" vuoto="Nessuna scheda pagata in attesa di consegna." />
-          <Elenco titolo={<span className="flex items-center gap-2"><PackageCheck className="w-4 h-4" /> Pronti senza nulla da pagare (€ 0), da ritirare o spedire{aZero ? ` (${aZero.length})` : ""}</span>}
+          <Elenco titolo={<span className="flex items-center gap-2"><PackageCheck className="w-4 h-4" /> Pronti senza nulla da pagare (€ 0), da ritirare o spedire{conta(aZero)}</span>}
             schede={aZero} href="/assistenza?fase=zero" vuoto="Nessuna scheda a € 0 in attesa di consegna." />
           <Elenco titolo={<span className="flex items-center gap-2"><FileQuestion className="w-4 h-4" /> In attesa di preventivo</span>}
             schede={daPrev} href="/assistenza?stato=da_preventivare" vuoto="Nessuna scheda da preventivare." />

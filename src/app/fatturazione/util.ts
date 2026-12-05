@@ -23,6 +23,10 @@ export const STATI: Record<string, { label: string; cls: string }> = {
   consegnata: { label: "Consegnata", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
   non_consegnata: { label: "Nel cassetto fiscale", cls: "bg-amber-500/15 text-amber-700 dark:text-amber-300" },
   scartata: { label: "Scartata", cls: "bg-red-500/15 text-red-700 dark:text-red-300" },
+  // 05/12/2026 (revisione contabile, punti 8 e 9): rifiutata dalla PA (si storna con nota di credito, non si reinvia) e
+  // invio senza risposta certa (prima di reinviare si controlla se lo SdI l'ha ricevuta)
+  rifiutata: { label: "Rifiutata dal destinatario", cls: "bg-red-600 text-white font-semibold" },
+  da_verificare: { label: "Invio da verificare", cls: "bg-amber-500 text-white font-semibold" },
   errore: { label: "Errore invio", cls: "bg-red-500/15 text-red-700 dark:text-red-300" },
   ricevuta: { label: "Ricevuta", cls: "bg-violet-500/15 text-violet-700 dark:text-violet-300" },
   // 16/10/2026: scontrini Gingy (archivio SimplyFatt) mostrati tra le emesse — documento commerciale già trasmesso all'AdE

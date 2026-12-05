@@ -112,9 +112,11 @@ export interface BonPrecompilato {
 }
 export const bonPrecompilato = (id: string): Promise<BonPrecompilato> => fetchAPI(`/api/bonifici/${id}/precompilato`);
 
-export const bonConferma = (id: string, body: { operatore: string; azione?: BonAzione; emetti?: boolean; crea_fattura?: boolean }):
+// 05/12/2026 (revisione contabile, punto 4): `parziale` = l'operatore conferma che il bonifico copre solo una parte del
+// dovuto (scheda o sessione): senza, il server risponde 409 invece di segnare pagato per intero
+export const bonConferma = (id: string, body: { operatore: string; azione?: BonAzione; emetti?: boolean; crea_fattura?: boolean; parziale?: boolean }):
   Promise<{ bonifico: Bonifico; fattura_id?: string; documento_id?: string; scontrino?: { id: string; stato?: string; totale?: number };
-    invio?: { ok: boolean; numero?: string; errore?: string } }> =>
+    invio?: { ok: boolean; numero?: string; errore?: string }; parziale?: boolean }> =>
   fetchAPI(`/api/bonifici/${id}/conferma`, { method: "POST", body: JSON.stringify(body) });
 export const bonControlla = (): Promise<BonStato & { live: boolean; nota?: string; nuovi?: number }> =>
   fetchAPI("/api/bonifici/controlla", { method: "POST", body: "{}" });

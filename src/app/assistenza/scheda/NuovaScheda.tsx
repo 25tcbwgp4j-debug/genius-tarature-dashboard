@@ -107,6 +107,12 @@ export function NuovaScheda({ cfg, operatore, setOperatore, onClose, onCreata, o
           </div>
           {/* 30/10/2026: cliente che non vuole etichette adesive → l'etichetta non è partita, si mette il nastro carta */}
           {etSaltata?.saltata && <p className="rounded-md border-2 border-red-400 bg-red-50 px-2 py-1.5 font-semibold text-red-900">🏷️🚫 Etichetta NON stampata. {etSaltata.avviso}</p>}
+          {/* 05/12/2026 (revisione Apple): email con un refuso probabile, numero noto senza WhatsApp → avviso, la scheda è salvata */}
+          {!!(creata.esiti?.contatti as string[] | undefined)?.length && (
+            <div className="rounded-md border-2 border-amber-400 bg-amber-50 px-2 py-1.5 text-amber-950">
+              <b>Controlla i contatti:</b>
+              <ul className="list-disc pl-5">{(creata.esiti.contatti as string[]).map((x, i) => <li key={i}>{x}</li>)}</ul>
+            </div>)}
           {/* 26/10/2026 (Christian, 63214): la ricevuta non parte più da sola: si manda a scheda compilata (prossimo passo) */}
           {creata.stato === "in_arrivo" ? <p>Dispositivo in arrivo col corriere: all&apos;arrivo la scheda chiederà di inviare la ricevuta.</p> : !es.mail && !es.whatsapp ? (
             <p className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1.5 text-amber-950">La ricevuta d&apos;ingresso <b>non è ancora partita</b>: apri la scheda, finisci di compilarla e premi «INVIA RICEVUTA» (è il prossimo passo).</p>

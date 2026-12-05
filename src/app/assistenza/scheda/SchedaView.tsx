@@ -784,9 +784,28 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
       {/* 28/10/2026 (Christian, 63251): WhatsApp NON consegnati — di solito il cellulare in scheda è sbagliato */}
       {!!s.wa_falliti?.length && (
         <div className="rounded-xl border-2 border-red-500 bg-red-50 px-3 py-2 text-sm text-red-950 dark:bg-red-950/30 dark:text-red-100">
-          <b>⚠️ {s.wa_falliti.length} WhatsApp NON consegnat{s.wa_falliti.length === 1 ? "o" : "i"}</b> al +{s.wa_falliti[0].numero}: {s.wa_falliti[0].errore || "errore"}.
+          <b>⚠️ {s.wa_falliti.length} WhatsApp NON {s.wa_falliti.length === 1 ? "inviato" : "inviati"}</b> al +{s.wa_falliti[0].numero}: {s.wa_falliti[0].errore || "errore"}.
           {" "}Il cellulare in scheda è <b>{s.telefono || "—"}</b>: correggilo (anche nella scheda cliente) e rimanda il messaggio.
-          <ul className="mt-1 list-disc pl-5 text-xs">{s.wa_falliti.map((x, i) => <li key={i}>{dataOra(x.il)} · {x.testo}…</li>)}</ul>
+          {/* 05/12/2026 (revisione Apple): anche gli ANNULLATI (coda scaduta, worker), non solo i non consegnati */}
+          <ul className="mt-1 list-disc pl-5 text-xs">{s.wa_falliti.map((x, i) => <li key={i}>{dataOra(x.il)} · {x.stato || "non consegnato"} · {x.testo}…</li>)}</ul>
+        </div>)}
+      {/* 05/12/2026 (revisione Apple, 63180/63620/63575): mail RIMBALZATA → prima lo sapeva solo Telegram */}
+      {!!s.mail_rimbalzate?.length && (
+        <div className="rounded-xl border-2 border-red-500 bg-red-50 px-3 py-2 text-sm text-red-950 dark:bg-red-950/30 dark:text-red-100">
+          <b>⚠️ {s.mail_rimbalzate.length === 1 ? "Mail RIMBALZATA" : `${s.mail_rimbalzate.length} mail RIMBALZATE`}</b>: il cliente non l&apos;ha ricevuta.
+          {" "}L&apos;email in scheda è <b>{s.email || "—"}</b>: correggila (anche nella scheda cliente) e rimanda.
+          <ul className="mt-1 list-disc pl-5 text-xs">{s.mail_rimbalzate.map((x, i) => <li key={i}>{dataOra(x.il)} · a {x.a || "—"} · «{x.oggetto || ""}» · {x.motivo || "non consegnata"}</li>)}</ul>
+        </div>)}
+      {s.pronto_non_comunicato && (
+        <div role="alert" className="rounded-xl border-2 border-red-600 bg-red-100 px-3 py-2 text-sm font-semibold text-red-950 dark:bg-red-950/40 dark:text-red-100">
+          ⛔ PRONTO NON COMUNICATO: la scheda è pronta ma né la mail né il WhatsApp del pronto sono arrivati al cliente.
+          Correggi email o cellulare e usa «Rimanda» dalla scheda.
+        </div>)}
+      {/* 05/12/2026 (revisione Apple): contatti con un errore probabile — avviso, la scheda resta salvata */}
+      {!!s.avvisi_contatti?.length && !ro && (
+        <div className="rounded-xl border-2 border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-100">
+          <b>Controlla i contatti:</b>
+          <ul className="mt-1 list-disc pl-5">{s.avvisi_contatti.map((x, i) => <li key={i}>{x}</li>)}</ul>
         </div>)}
       {/* 28/10/2026 (Christian, 63130/63131): cliente con spedizioni a carico nostro ma la scheda non ha le spese */}
       {!ro && !["consegnato", "annullata"].includes(st) && !s.conto_vendita && s.anagrafica?.spedizione_tipo_default && (!s.spedizione_tipo || s.spedizione_tipo === "nessuna") && (
@@ -830,6 +849,19 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
             title="La scheda va nella voce «Da gestire» in cima al cruscotto, con la nota, finché qualcuno non la segna «Gestita». Al cliente non parte nulla."
             data-testid="segna-da-gestire">📌 Segna da gestire</Button>)}
         {!ro && st === "accettato" && <Button size="sm" variant="outline" disabled={!!busy} onClick={() => setDlg({ k: "invio", tipo: "aggiornamento_riparazione" })}><MessageSquareText />Aggiornamento riparazione</Button>}
+        {/* 05/12/2026 (revisione Apple): da «da preventivare» / «preventivo inviato» si restituisce in un colpo solo:
+            esito NEGATIVO, totale € 0, PRONTO con mail e WhatsApp di sempre (prima: rifiutato → non serve richiudere → pronto) */}
+        {!ro && ["da_preventivare", "preventivo_inviato"].includes(st) && (
+          <Button size="sm" variant="outline" className="border-red-300 text-red-800" disabled={!!busy}
+            title="Il dispositivo torna al cliente senza riparazione: esito NEGATIVO, totale € 0, PRONTO al cliente per mail e WhatsApp"
+            onClick={async () => {
+              const motivo = await chiediTesto({ titolo: `Restituisci senza riparare · scheda ${s.sigla}`,
+                testo: "Esito NEGATIVO, totale € 0. Al cliente parte il PRONTO (restituzione senza intervento) per mail e WhatsApp.",
+                etichetta: "Motivo (resta nella scheda e nel registro)", obbligatorio: true, righe: 2,
+                segnaposto: "es. il cliente non vuole procedere · ricambio non più disponibile", ok: "Restituisci senza riparare", pericolo: true });
+              if (motivo && motivo.trim().length >= 5) azione("restituisci-senza-riparare", { motivo: motivo.trim() }, "Restituito senza riparare: PRONTO inviato (NEGATIVO, € 0)");
+              else if (motivo !== null) toast.error("Scrivi il motivo (almeno qualche parola)");
+            }}>Restituisci senza riparare</Button>)}
         {!ro && st !== "in_arrivo" && st !== "consegnato" && !(st === "rifiutato" && !["fatto", "non_serve"].includes(s.rimontaggio || "")) && <Button size="sm" variant={(st === "accettato" && ["finita", "non_riparabile"].includes(s.riparazione_stato || "")) || st === "rifiutato" ? "default" : "outline"} disabled={!!busy} onClick={() => setDlg({ k: "pronto" })}>PRONTO</Button>}
         {!ro && st === "pronto" && <Button size="sm" variant={s.pagata || s.saldo <= 0 ? "default" : "outline"} disabled={!!busy} onClick={() => setDlg({ k: "consegna" })}>{s.pagata || s.saldo <= 0 || pagaFineMese(s) ? "CONSEGNA" : "💶 Incassa e consegna"}</Button>}
         <span className="mx-0.5 hidden h-6 w-px bg-border sm:block" />

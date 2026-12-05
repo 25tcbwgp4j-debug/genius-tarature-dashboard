@@ -259,6 +259,11 @@ export function Editor({
   const [ddtNum, setDdtNum] = useState(iniziale?.dati_ddt?.[0]?.numero || "");
   const [ddtData, setDdtData] = useState(iniziale?.dati_ddt?.[0]?.data || "");
   const [giorniTermini, setGiorniTermini] = useState(iniziale?.giorni_termini ? String(iniziale.giorni_termini) : "");
+  // 05/12/2026 (revisione contabile, punto 16): ritenuta d'acconto facoltativa (DatiRitenuta nell'XML, netto da pagare)
+  const [ritOn, setRitOn] = useState(!!iniziale?.ritenuta);
+  const [ritTipo, setRitTipo] = useState(iniziale?.ritenuta?.tipo || "RT02");
+  const [ritAliq, setRitAliq] = useState(iniziale?.ritenuta ? String(iniziale.ritenuta.aliquota) : "20");
+  const [ritCausale, setRitCausale] = useState(iniziale?.ritenuta?.causale || "A");
 
   // modello canoni Avantifiori → Gingy
   const [canDa, setCanDa] = useState(() => `${oggiRoma().slice(0, 4)}-01`);
@@ -308,6 +313,7 @@ export function Editor({
         cig: ordCig.trim().toUpperCase() || null, cup: ordCup.trim().toUpperCase() || null }] : null,
       dati_ddt: ddtNum.trim() && ddtData ? [{ numero: ddtNum.trim(), data: ddtData }] : null,
       giorni_termini: giorniTermini ? Number(giorniTermini) : null,
+      ritenuta: ritOn && Number(ritAliq) > 0 ? { tipo: ritTipo, aliquota: Number(ritAliq), causale: ritCausale.trim().toUpperCase(), base_percentuale: 100 } : null,
       pagamento_modalita: modalita, scadenza: scadenza || null, causale, note,
       customer_id: customerId || undefined,
       anagrafica_id: anagraficaId || undefined,
@@ -620,6 +626,25 @@ export function Editor({
                 <label className="space-y-1"><div className={lab}>Termini pagamento (giorni)</div>
                   <input type="number" min={0} className={campo} value={giorniTermini} onChange={(e) => { setGiorniTermini(e.target.value); setSporco(true); }} placeholder="es. 30" /></label>
               </div>
+            </div>
+            <div className="col-span-2 rounded-md border border-dashed p-2 sm:col-span-4">
+              <label className="flex items-center gap-2 text-xs font-medium">
+                <input type="checkbox" checked={ritOn} onChange={(e) => { setRitOn(e.target.checked); setSporco(true); }} />
+                Ritenuta d&apos;acconto (solo se il cliente la deve applicare: la versa lui all&apos;Erario, in fattura resta il netto da pagare)
+              </label>
+              {ritOn && (
+                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <label className="space-y-1"><div className={lab}>Tipo</div>
+                    <select className={campo} value={ritTipo} onChange={(e) => { setRitTipo(e.target.value); setSporco(true); }}>
+                      <option value="RT01">RT01 persone fisiche</option>
+                      <option value="RT02">RT02 persone giuridiche</option>
+                    </select></label>
+                  <label className="space-y-1"><div className={lab}>Aliquota %</div>
+                    <input type="number" min={0} max={100} step="0.01" className={campo} value={ritAliq} onChange={(e) => { setRitAliq(e.target.value); setSporco(true); }} /></label>
+                  <label className="space-y-1"><div className={lab}>Causale (modello 770)</div>
+                    <input className={campo} value={ritCausale} maxLength={2} onChange={(e) => { setRitCausale(e.target.value); setSporco(true); }} placeholder="es. A" /></label>
+                </div>
+              )}
             </div>
             <div className="col-span-2 space-y-1 sm:col-span-4"><div className={lab}>Note interne (non vanno in fattura)</div>
               <input className={campo} value={note} onChange={(e) => setNote(e.target.value)} /></div>

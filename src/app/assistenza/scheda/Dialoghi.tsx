@@ -264,6 +264,7 @@ export function DialogoEsito({ s, righe, onClose, onEsito, admin = false }: { s:
       : { esito, blocco: b, ...(canale && canale !== SENZA_OK ? { canale } : {}), tutto, ...rc })) onClose(); }
     catch (e) {
       const c = codiceErrore(e);
+      // 05/12/2026 (revisione Apple): «ok_telefono_non_valido» porta già dal server il testo da mostrare (message)
       setErrore(c === "ok_cliente_mancante" ? MSG_OK_MANCANTE : c === "accettazione_da_esito" ? "L'accettazione va registrata da qui indicando il canale dell'ok scritto (mail, WhatsApp, online, firmato in negozio)." : (e as Error).message);
     } finally { setBusy(false); }
   }
