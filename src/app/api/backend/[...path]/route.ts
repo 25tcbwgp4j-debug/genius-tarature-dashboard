@@ -14,6 +14,9 @@ import { controllaSessione } from "@/lib/authRoute";
  * e i DELETE admin-only fallano per gli operatori, non per la chiave globale.
  */
 
+// tempo massimo di attesa della risposta del backend (le operazioni più lunghe, es. decodifica GSX, stanno sotto i 60 s)
+const UPSTREAM_TIMEOUT_MS = 150_000;
+
 const BACKEND_URL =
   process.env.BACKEND_URL ||
   process.env.NEXT_PUBLIC_API_URL ||
@@ -110,8 +113,17 @@ async function forward(
       body,
       // Edge runtime: disabilita cache
       cache: "no-store",
+      // 05/12/2026 (manutenzione B-25): se il backend non risponde, si chiude dopo 150 s con un 504 chiaro invece di
+      // tenere la funzione Vercel appesa fino al limite di 300 s (il 05/12 mattina 75 richieste ferme 5 minuti l'una).
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
   } catch (err) {
+    if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) {
+      return NextResponse.json(
+        { detail: "Il gestionale non ha risposto in tempo: riprova fra poco" },
+        { status: 504 },
+      );
+    }
     const msg = err instanceof Error ? err.message : "upstream error";
     return NextResponse.json(
       { detail: `Backend non raggiungibile: ${msg}` },
