@@ -423,18 +423,19 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
       if (!r.agente_attivo) window.open(assEtichettaUrl(s.id).replace("/etichetta.pdf", `/etichetta-aggiuntivo.pdf${n ? `?n=${n}` : ""}`), "_blank");
     } catch (e) { toastErrore(e); }
   }
-  async function stampa(tipo: "accettazione" | "etichetta" | "etichetta_accessori" | "riconsegna") {
+  async function stampa(tipo: "accettazione" | "etichetta" | "etichetta_accessori" | "etichetta_conto_vendita" | "riconsegna") {
     if (!s) return;
     // 26/10/2026 (63228): prima si salva, altrimenti l'etichetta esce coi dati vecchi (es. «DA COMPILARE»)
     if (sporca && !ro && !(await salva(true))) return;
     // 30/10/2026 (Christian, Archimedia/Zanella): cliente che non vuole etichette adesive → conferma esplicita
+    // (05/12/2026: non per l'etichetta conto vendita, che è il cartellino del prezzo in vetrina senza dati del cliente)
     const etich = tipo === "etichetta" || tipo === "etichetta_accessori";
     if (etich && s.cliente_no_etichette && !(await conferma({ titolo: "Cliente senza etichette adesive", testo: `⚠️ ${s.cliente_no_etichette}\n\nProcedi comunque con la stampa dell'etichetta?`, ok: "Stampa lo stesso" }))) return;
     try {
       const r = await assAzione(s.id, "stampa", { tipo, copie: 1, conferma_no_etichette: etich && !!s.cliente_no_etichette });
       toast.success(r.simulata ? "Scheda di PROVA: stampa simulata (niente stampanti del negozio), apro il PDF"
-        : r.agente_attivo ? `In stampa al banco (${tipo === "etichetta" ? "etichetta Brother" : tipo === "etichetta_accessori" ? "etichette degli accessori" : tipo === "riconsegna" ? "foglio di riconsegna da far firmare" : "A4"})` : "Messa in coda, ma l'agente di stampa non risponde: apro il PDF");
-      if (!r.agente_attivo) window.open(tipo === "etichetta" ? assEtichettaUrl(s.id) : tipo === "etichetta_accessori" ? assEtichettaUrl(s.id).replace("/etichetta.pdf", "/etichetta-accessori.pdf") : assDocUrl(s.id, tipo === "riconsegna" ? "riconsegna" : "auto"), "_blank");
+        : r.agente_attivo ? `In stampa al banco (${tipo === "etichetta" ? "etichetta Brother" : tipo === "etichetta_accessori" ? "etichette degli accessori" : tipo === "etichetta_conto_vendita" ? "etichetta conto vendita col prezzo" : tipo === "riconsegna" ? "foglio di riconsegna da far firmare" : "A4"})` : "Messa in coda, ma l'agente di stampa non risponde: apro il PDF");
+      if (!r.agente_attivo) window.open(tipo === "etichetta" ? assEtichettaUrl(s.id) : tipo === "etichetta_accessori" ? assEtichettaUrl(s.id).replace("/etichetta.pdf", "/etichetta-accessori.pdf") : tipo === "etichetta_conto_vendita" ? assEtichettaUrl(s.id).replace("/etichetta.pdf", "/etichetta-conto-vendita.pdf") : assDocUrl(s.id, tipo === "riconsegna" ? "riconsegna" : "auto"), "_blank");
     } catch (e) { toastErrore(e); }
   }
   async function vendi(tipo: "fattura" | "proforma") {
@@ -870,6 +871,9 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
         {/* 26/10/2026 (63228): etichetta a parte per alimentatore e accessori (senza ristampare quella del dispositivo) */}
         {(v("con_alimentatore") || v("accessori")) && <Button size="sm" variant="outline" onClick={() => stampa("etichetta_accessori")}
           title="Un'etichetta per ogni accessorio consegnato"><Tag />Etichetta {v("con_alimentatore") && !v("accessori") ? "alimentatore" : "accessori"}</Button>}
+        {/* 05/12/2026 (Christian): cartellino del prezzo per il prodotto in CONTO VENDITA in vetrina (nessun dato del cliente) */}
+        {v("conto_vendita") && <Button size="sm" variant="outline" onClick={() => stampa("etichetta_conto_vendita")}
+          title="Etichetta da attaccare al prodotto in vetrina: prodotto, numero di scheda e prezzo di vendita (senza dati del cliente)"><Tag />Etichetta conto vendita</Button>}
         <Button size="sm" variant="outline" onClick={() => stampa("accettazione")} title="Stampa A4 al banco"><Printer />A4</Button>
         {/* 14/11/2026 (Christian, 63414): foglio di riconsegna da far firmare (sui Mac con OpenCore: divieto di aggiornare) */}
         {s.opencore_avviso && <Button size="sm" variant="outline" onClick={() => stampa("riconsegna")} title="Foglio che il cliente firma al ritiro, con l'avvertenza di NON installare aggiornamenti"><Printer />Foglio riconsegna</Button>}
