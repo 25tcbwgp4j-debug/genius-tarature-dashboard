@@ -1846,6 +1846,15 @@ export interface DocumentoCliente {
   /** scadenza del pagamento del pro forma (05/10/2026) */
   scadenza?: string | null;
   attivita_nota?: string | null;
+  /** DDT (03/12/2026): dati del trasporto stampati sul documento da firmare; vuoto = valori predefiniti del PDF */
+  trasporto?: TrasportoDdt | null;
+  /** documento da cui nasce (es. il DDT creato da un ordine cliente) */
+  da_documento_id?: string | null;
+}
+/** Dati del trasporto del DDT (backend documenti_api.TRASPORTO_CAMPI). Predefiniti del PDF: causale «Vendita»,
+ *  a cura del destinatario (ritiro in sede), aspetto «Scatole originali sigillate», porto «Franco». */
+export interface TrasportoDdt {
+  causale?: string; a_cura?: string; luogo?: string; inizio?: string; aspetto?: string; colli?: string; peso?: string; porto?: string;
 }
 export interface PagamentoGiaArrivato {
   pagata: boolean; fonte: 'registro' | 'sessione'; modalita: FattModalita; modalita_label: string;
@@ -1983,8 +1992,9 @@ export interface InvioAnteprima {
   mittente?: string; firma?: string; oggetto?: string; allegato?: string;
   numero?: string | null; link_pdf?: string; wa_link?: string | null; linea?: string; etichetta?: string; automatica?: boolean; avviso?: string | null;
 }
-export const docStampa = (id: string): Promise<{ ok: boolean; id: string; copie: number; agente_attivo: boolean }> =>
-  fetchAPI(`/api/documenti/${id}/stampa`, { method: 'POST', body: '{}' });
+/** PDF del pro forma o del DDT nella coda di stampa del banco (copie 1-5; il DDT si stampa in 2: una resta firmata a noi). */
+export const docStampa = (id: string, copie = 1): Promise<{ ok: boolean; id: string; copie: number; agente_attivo: boolean }> =>
+  fetchAPI(`/api/documenti/${id}/stampa`, { method: 'POST', body: JSON.stringify({ copie }) });
 export const docInvioAnteprima = (id: string, canale: 'email' | 'whatsapp'): Promise<InvioAnteprima> =>
   fetchAPI(`/api/documenti/${id}/invio?canale=${canale}`);
 export const docInvia = (id: string, b: { canale: 'email' | 'whatsapp'; destinatario: string; testo: string; oggetto?: string; operatore: string; solo_link?: boolean }):

@@ -14,7 +14,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ArrowRightLeft, Ban, Building2, CheckCircle2, FileText, Loader2, Mail, MessageCircle, PackageCheck, Pencil, Plus, Receipt, Save, Search, Trash2, Truck, Undo2, Wallet, X } from "lucide-react";
+import { ArrowRightLeft, Ban, Building2, CheckCircle2, ExternalLink, FileSignature, FileText, Loader2, Mail, MessageCircle, PackageCheck, Pencil, Plus, Printer, Receipt, Save, Search, Trash2, Truck, Undo2, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
 import { CercaArticolo } from "@/components/CercaArticolo";
 import { EstraiDati, esistenteInCampi } from "@/components/EstraiDati";
@@ -27,10 +27,10 @@ import { toastErrore } from "@/lib/errori";
 import { apriConfermaBonifico, useBonificoDelDocumento } from "@/components/BonificiAvviso";
 import type { Bonifico } from "@/lib/bonifici";
 import {
-  cassaGiornata, getDocumentoPdfUrl, docAcconto, docAnnulla, docAvvisa, docConverti, docCrea, docDettaglio, docElenco, docFase, docModifica, docRitira,
+  cassaGiornata, getDocumentoPdfUrl, docAcconto, docAnnulla, docAvvisa, docConverti, docCrea, docDettaglio, docElenco, docFase, docModifica, docRitira, docStampa,
   fattAnagrafiche, fattCatalogo, fattEstraiSalva,
   type CampiEstratti, type DocumentoCliente, type FattSocieta, type EsitoIncassoOrdine, type FaseOrdine, type FattAnagrafica, type FattVoceCatalogo, type RigaDoc,
-  type TipoDocumento, type VistaOrdini,
+  type TipoDocumento, type TrasportoDdt, type VistaOrdini,
 } from "@/lib/api";
 import { IncassoOrdine } from "./IncassoOrdine";
 import { AzioniProforma } from "./AzioniProforma";
@@ -80,10 +80,20 @@ const TITOLO: Record<TipoDocumento, string> = { ordine: "Ordine cliente", preven
 type Bozza = { id?: string; tipo: TipoDocumento; cliente_nome: string; telefono: string; email: string; anagrafica_id: string | null;
   controparte: DocumentoCliente["controparte"]; rif: string; note: string; righe: (RigaDoc & { _k?: string })[];
   attivita?: Attivita | null; scadenza?: string;
+  /** DDT: dati del trasporto (06/12/2026, C-25) */
+  trasporto?: TrasportoDdt;
   /** società del documento (29/10/2026) */
   societa: FattSocieta;
   /** pro forma convertito o pagato (05/10/2026): si cambiano solo email e telefono, per gli invii */
   soloContatti?: boolean; sigla?: string };
+// 06/12/2026 (C-25, DDT da firmare al ritiro): campi del trasporto con i valori che il PDF usa se restano vuoti
+const TRASPORTO_CAMPI: [keyof TrasportoDdt, string, string][] = [
+  ["causale", "Causale del trasporto", "Vendita"], ["a_cura", "Trasporto a cura del", "Destinatario (ritiro presso la nostra sede)"],
+  ["luogo", "Luogo di destinazione", "indirizzo del cliente"], ["inizio", "Data e ora inizio trasporto", "data del DDT"],
+  ["aspetto", "Aspetto esteriore dei beni", "Scatole originali sigillate"], ["colli", "Numero colli", "somma delle quantità"],
+  ["peso", "Peso", "—"], ["porto", "Porto", "Franco"],
+];
+const oggiIt = () => new Date().toLocaleDateString("it-IT", { timeZone: "Europe/Rome", day: "2-digit", month: "2-digit", year: "numeric" });
 const bozzaVuota = (tipo: TipoDocumento, societa: FattSocieta = "genius"): Bozza => ({ tipo, societa, cliente_nome: "", telefono: "", email: "", anagrafica_id: null, controparte: {}, rif: "", note: "", righe: [] });
 
 function Editor({ iniziale, listino, onChiudi, onSalvato }: {
@@ -137,7 +147,8 @@ function Editor({ iniziale, listino, onChiudi, onSalvato }: {
     try {
       const corpo = { tipo: b.tipo, societa, cliente_nome: b.cliente_nome.trim(), telefono: b.telefono, email: b.email, anagrafica_id: b.anagrafica_id,
         controparte: { ...b.controparte, email: b.email, telefono: b.telefono }, rif: b.rif, note: b.note, righe, operatore, ...(attScelta && genius ? { attivita: attScelta } : {}),
-        ...(b.tipo === "proforma" ? { scadenza: b.scadenza || null } : {}) };
+        ...(b.tipo === "proforma" ? { scadenza: b.scadenza || null } : {}),
+        ...(b.tipo === "ddt" ? { trasporto: b.trasporto || {} } : {}) };
       onSalvato(b.id ? await docModifica(b.id, corpo) : await docCrea(corpo));
     } catch (e) { toastErrore(e); } finally { setBusy(false); }
   }
@@ -242,6 +253,19 @@ function Editor({ iniziale, listino, onChiudi, onSalvato }: {
           {b.tipo === "proforma" && <label className="flex items-center gap-2 text-sm text-muted-foreground">Scadenza del pagamento
             <input type="date" className={campo} value={b.scadenza || ""} onChange={(e) => setB({ ...b, scadenza: e.target.value })} /></label>}
         </Card>
+        {b.tipo === "ddt" && (
+          <Card className="space-y-2 p-3">
+            <div className="text-sm font-medium"><Truck className="mr-1 inline size-4" />Trasporto <span className="text-xs font-normal text-muted-foreground">
+              (sul DDT i prezzi NON si stampano; i campi vuoti prendono il valore scritto in grigio)</span></div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {TRASPORTO_CAMPI.map(([k, l, def]) => (
+                <label key={k} className="text-xs text-muted-foreground">{l}
+                  <Input className="h-8" placeholder={def} value={b.trasporto?.[k] || ""}
+                    onChange={(e) => setB({ ...b, trasporto: { ...(b.trasporto || {}), [k]: e.target.value } })} /></label>
+              ))}
+            </div>
+          </Card>
+        )}
         {genius && <div className="flex items-center gap-2 text-sm"><span className="text-muted-foreground">Attività</span>
           <SceltaAttivita value={att} onChange={(a) => { setAtt(a); setSporco(true); }} /></div>}
         </>}
@@ -335,8 +359,10 @@ function BannerBonifico({ b }: { b: Bonifico }) {
   );
 }
 
-function Dettaglio({ id, proponiIncasso = false, onChiudi, onCambiato, onModifica }: {
+function Dettaglio({ id, proponiIncasso = false, onChiudi, onCambiato, onModifica, onApri }: {
   id: string; proponiIncasso?: boolean; onChiudi: () => void; onCambiato: () => void; onModifica: (d: DocumentoCliente) => void;
+  /** apre un altro documento nel pannello (es. il DDT appena creato dall'ordine) */
+  onApri?: (id: string) => void;
 }) {
   const router = useRouter();
   const [d, setD] = useState<DocumentoCliente | null>(null);
@@ -428,6 +454,45 @@ function Dettaglio({ id, proponiIncasso = false, onChiudi, onCambiato, onModific
       ? `Il cliente ritira ${d.sigla}? Gli articoli escono dalla giacenza; l'ordine resta aperto finché la fattura (${eur(d.residuo)}) non risulta pagata.`
       : `Il cliente ritira ${d.sigla}? L'ordine va tra i COMPLETATI e gli articoli di magazzino escono dalla giacenza.`))
       sullOrdine((op) => docRitira(d.id, op), attesa ? "Ordine ritirato: resta da incassare la fattura" : "Ordine ritirato e COMPLETATO");
+  }
+
+  /** DDT nella coda di stampa del banco: 2 copie, una firmata da chi ritira resta a noi (06/12/2026, C-25). */
+  async function stampaDdt(did: string, sigla: string) {
+    try {
+      const r = await docStampa(did, 2);
+      if (r.agente_attivo) toast.success(`${sigla} mandato in stampa (2 copie): farne firmare una a chi ritira`);
+      else toast.warning(`${sigla} in coda di stampa, ma la stampante del banco non risponde: apri il PDF e stampalo a mano`);
+    } catch (e) { toastErrore(e); }
+  }
+
+  /** «DDT da firmare» dall'ordine consegnato (06/12/2026, C-25, ritiro I&C): stessi beni dell'ordine, senza prezzi, col
+   *  riferimento all'ordine e alle fatture. Se il DDT dell'ordine c'è già si ristampa quello (niente doppioni). */
+  async function ddtDaOrdine() {
+    if (!d || busy) return;
+    if (!operatore) { chiediOperatore(); return; }
+    setBusy(true);
+    try {
+      const esistenti = (await docElenco("ddt", "", d.sigla)).filter((x) => x.stato !== "annullato" && (x.da_documento_id === d.id || (x.rif || "").includes(d.sigla)));
+      if (esistenti.length) {
+        const x = esistenti[0];
+        if (confirm(`Per ${d.sigla} c'è già il ${x.sigla}. Ristamparlo (2 copie)?`)) await stampaDdt(x.id, x.sigla);
+        onApri?.(x.id);
+        return;
+      }
+      const fatt = [...new Set((d.pagamenti || []).map((p) => p.fattura_numero).filter(Boolean))];
+      const righe = d.righe.filter((r) => r.descrizione.trim() && r.quantita > 0)
+        .map((r) => ({ descrizione: r.descrizione, quantita: r.quantita, prezzo_ivato: 0, aliquota: r.aliquota, prodotto_id: r.prodotto_id || null }));
+      if (!righe.length) { toast.error("L'ordine non ha righe con quantità da mettere nel DDT"); return; }
+      if (!confirm(`Creare il DDT di ${d.sigla} (${righe.length} ${righe.length === 1 ? "riga" : "righe"}, senza prezzi) e stamparlo in 2 copie?`)) return;
+      const nuovo = await docCrea({ tipo: "ddt", societa: "genius", cliente_nome: d.cliente_nome || d.controparte?.denominazione || "", telefono: d.telefono,
+        email: d.email, anagrafica_id: d.anagrafica_id, controparte: d.controparte || {}, da_documento_id: d.id,
+        rif: `Ordine ${d.sigla}` + (fatt.length ? ` · Ns fatture n. ${fatt.join(", ")}` : ""), note: null, righe,
+        trasporto: { inizio: oggiIt() }, ...(d.attivita ? { attivita: d.attivita } : {}), operatore } as Partial<DocumentoCliente> & { operatore: string });
+      toast.success(`${nuovo.sigla} creato`);
+      await stampaDdt(nuovo.id, nuovo.sigla);
+      onCambiato();
+      onApri?.(nuovo.id);
+    } catch (e) { toastErrore(e); } finally { setBusy(false); }
   }
 
   async function avvisa(canale: "email" | "whatsapp") {
@@ -562,7 +627,20 @@ function Dettaglio({ id, proponiIncasso = false, onChiudi, onCambiato, onModific
           </div>
         </div>
         {aperto && d.tipo === "ordine" && bonDoc && <BannerBonifico b={bonDoc} />}
-        {aperto && d.tipo !== "ordine" && (
+        {d.tipo === "ddt" && (
+          // 06/12/2026 (C-25): il DDT non si converte; si stampa per la firma di chi ritira
+          <Card className="space-y-2 border-2 border-primary/30 bg-primary/5 p-3">
+            <div className="flex flex-wrap gap-2">
+              <Button size="lg" className="bg-emerald-600 font-semibold text-white hover:bg-emerald-700" disabled={d.stato === "annullato"}
+                onClick={() => stampaDdt(d.id, d.sigla)}><Printer className="mr-1 size-5" />Stampa per la firma (2 copie)</Button>
+              <Button variant="outline" onClick={() => window.open(getDocumentoPdfUrl(d.id), "_blank", "noopener")}><ExternalLink className="mr-1 size-4" />Apri PDF</Button>
+              {aperto && <Button variant="ghost" onClick={() => onModifica(d)}><Pencil className="mr-1 size-4" />Modifica</Button>}
+              {aperto && <Button variant="ghost" className="text-red-600" disabled={busy} onClick={() => confirm(`Annullare ${d.sigla}?`) && esegui(() => docAnnulla(d.id), "Annullato")}><Ban className="mr-1 size-4" />Annulla</Button>}
+            </div>
+            <div className="text-xs text-muted-foreground">Chi ritira firma una copia con nome leggibile: la copia firmata resta a noi. Sul DDT non ci sono prezzi.</div>
+          </Card>
+        )}
+        {aperto && d.tipo !== "ordine" && d.tipo !== "ddt" && (
           // Christian 02/10/2026: operatore e conversioni IN ALTO (prima erano in fondo, sotto l'anteprima)
           <Card className="space-y-2 border-2 border-primary/30 bg-primary/5 p-3">
             {bonDoc && <BannerBonifico b={bonDoc} />}
@@ -584,18 +662,18 @@ function Dettaglio({ id, proponiIncasso = false, onChiudi, onCambiato, onModific
             <tbody>
               {d.righe.map((r, i) => (
                 <tr key={i} className="border-b last:border-0"><td className="px-3 py-1.5">{r.quantita !== 1 ? `${r.quantita} × ` : ""}{r.descrizione}</td>
-                  <td className="px-3 text-right tabular-nums">{eur(r.quantita * r.prezzo_ivato * (1 - (r.sconto || 0) / 100))}</td></tr>
+                  {d.tipo !== "ddt" && <td className="px-3 text-right tabular-nums">{eur(r.quantita * r.prezzo_ivato * (1 - (r.sconto || 0) / 100))}</td>}</tr>
               ))}
             </tbody>
           </table>
-          <div className="space-y-0.5 border-t bg-muted/30 px-3 py-2 text-sm">
+          {d.tipo !== "ddt" && <div className="space-y-0.5 border-t bg-muted/30 px-3 py-2 text-sm">
             <div className="flex justify-between font-semibold"><span>Totale</span><span>{eur(d.totale)}</span></div>
             {d.tipo === "ordine" && <>
               <div className="flex justify-between"><span>Incassato (acconti/saldo)</span><span>{eur(d.pagato)}</span></div>
               {(d.in_attesa || 0) > 0 && <div className="flex justify-between text-amber-700 dark:text-amber-300"><span>Fatture fatte, da incassare</span><span>{eur(d.in_attesa)}</span></div>}
               <div className="flex justify-between text-base font-bold"><span>Resta da pagare</span><span>{eur(d.residuo)}</span></div>
             </>}
-          </div>
+          </div>}
         </Card>
         {!!d.pagamenti?.length && (
           <Card className="space-y-1 p-3 text-sm">
@@ -632,6 +710,9 @@ function Dettaglio({ id, proponiIncasso = false, onChiudi, onCambiato, onModific
             )}
             {d.session_id && <a className="text-sm text-primary underline" href={`/sessioni/${d.session_id}`}>apri la sessione di taratura</a>}
           </Card>
+        )}
+        {d.tipo === "ddt" && (
+          <iframe key={`${d.id}-ddt`} src={getDocumentoPdfUrl(d.id)} title={`DDT ${d.sigla || ""}`} className="h-[70vh] w-full rounded border bg-white" />
         )}
         {d.tipo === "proforma" && (
           // il pro forma si vede com'è: lo stesso PDF che riceve il cliente (layout della fattura)
@@ -753,6 +834,14 @@ function Dettaglio({ id, proponiIncasso = false, onChiudi, onCambiato, onModific
           </div>
         )}
 
+
+        {genius && d.tipo === "ordine" && d.stato !== "annullato" && (d.fase === "arrivato" || d.fase === "ritirato" || d.stato === "saldato") && (
+          // 06/12/2026 (C-25): DDT dei beni consegnati, da far firmare a chi ritira (es. I&C)
+          <div className="flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm">
+            <FileSignature className="size-4 text-muted-foreground" />Documento di trasporto da far firmare a chi ritira
+            <Button size="sm" variant="outline" className="ml-auto" disabled={busy} onClick={ddtDaOrdine}><Printer className="mr-1 size-4" />DDT da firmare</Button>
+          </div>
+        )}
 
         {d.tipo === "ordine" && cardAzione}
       </div>
@@ -900,9 +989,10 @@ export function PaginaDocumenti({ soloTipo }: { soloTipo?: TipoDocumento } = {})
           if (d.anagrafica_id && !editor.anagrafica_id) toast.info("Cliente collegato alla rubrica");
         }} />}
       {aperto && <Dettaglio key={aperto} id={aperto} proponiIncasso={aperto === nuovoId} onChiudi={() => { setNuovoId(null); chiudiDettaglio(); }} onCambiato={carica}
+        onApri={(nid) => { setNuovoId(null); setAperto(nid); }}
         onModifica={(d) => { chiudiDettaglio(); setEditor({ id: d.id, tipo: d.tipo, societa: d.societa || "genius", cliente_nome: d.cliente_nome || "", telefono: d.telefono || "", email: d.email || "",
           anagrafica_id: d.anagrafica_id, controparte: d.controparte || {}, rif: d.rif || "", note: d.note || "", righe: d.righe,
-          attivita: d.attivita, scadenza: d.scadenza || "", sigla: d.sigla,
+          attivita: d.attivita, scadenza: d.scadenza || "", sigla: d.sigla, trasporto: d.trasporto || {},
           soloContatti: d.tipo === "proforma" && (d.stato === "convertito" || d.stato === "saldato") }); }} />}
     </div>
   );
