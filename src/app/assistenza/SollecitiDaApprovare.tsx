@@ -20,7 +20,7 @@ export function SollecitiDaApprovare({ onScheda }: { onScheda?: (id: string) => 
     catch { setRighe(null); }
   }, []);
   useEffect(() => { carica(); }, [carica]);
-  if (!righe || !righe.length) return null;
+  if (!righe || (!righe.length && !msg)) return null;
   const decidi = async (x: Riga, decisione: "invia" | "salta" | "mai") => {
     const testo = decisione === "invia" ? `Mandare adesso il sollecito (${x.tipo}, ${x.giorni} giorni) a ${x.cliente}? Parte mail + WhatsApp della scheda.`
       : decisione === "salta" ? `Saltare questo sollecito per ${x.cliente}? Non parte nulla.` : `Non sollecitare più la scheda ${x.sigla} (${x.cliente})?`;
@@ -30,8 +30,15 @@ export function SollecitiDaApprovare({ onScheda }: { onScheda?: (id: string) => 
       const r = await fetchAPI("/api/assistenza/solleciti/decidi", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ scheda_id: x.scheda_id, codice: x.codice, decisione, operatore: "CHR" }) });
       setMsg(`Scheda ${x.sigla}: ${r?.esito || "fatto"}${r?.mail ? ` · mail ${r.mail}` : ""}${r?.whatsapp ? ` · WhatsApp ${r.whatsapp}` : ""}`);
+      // 07/12/2026 (Christian: «rimangono sempre lì»): la riga decisa sparisce subito, poi si rilegge l'elenco
+      setRighe((p) => (p || []).filter((y) => y.scheda_id !== x.scheda_id));
       await carica();
-    } catch (e) { setMsg(`Scheda ${x.sigla}: ${(e as Error).message}`); }
+    } catch (e) {
+      // già decisa da un'altra parte: la riga non è più valida → via dall'elenco
+      if ((e as { status?: number }).status === 409 && /non è più nell'elenco|non più aperta/.test((e as Error).message))
+        setRighe((p) => (p || []).filter((y) => y.scheda_id !== x.scheda_id));
+      setMsg(`Scheda ${x.sigla}: ${(e as Error).message}`);
+    }
     finally { setBusy(null); }
   };
   return (
