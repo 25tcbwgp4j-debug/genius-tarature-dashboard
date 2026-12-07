@@ -4,7 +4,7 @@
 // cliente), «Cerca in GSX» (legge la riparazione aperta sul seriale) e «Segna aperta» col numero Apple facoltativo.
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Loader2, Search, CheckCircle2 } from "lucide-react";
+import { Loader2, Search, CheckCircle2, SkipForward } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { fetchAPI } from "@/lib/api";
@@ -20,7 +20,28 @@ export function daAprireGsx(s: Scheda): boolean {
 
 export function GsxUfficiale({ s, ro, operatore, onScheda }: { s: Scheda; ro: boolean; operatore: string; onScheda: (x: Scheda) => void }) {
   const [numero, setNumero] = useState("");
-  const [busy, setBusy] = useState<"" | "cerca" | "segna">("");
+  const [busy, setBusy] = useState<"" | "cerca" | "segna" | "non_serve" | "annulla">("");
+  // 07/12/2026 (Christian, 63637): il titolare può segnare che la riparazione NON va aperta in GSX (toglie il blocco)
+  async function nonServe(annulla = false) {
+    if (!operatore) { chiediOperatore(); return; }
+    const motivo = annulla ? "" : (window.prompt("Perché non serve aprirla in GSX? (es. verifiche già fatte, lavoro solo in negozio)") || "").trim();
+    if (!annulla && !motivo) return;
+    setBusy(annulla ? "annulla" : "non_serve");
+    try {
+      const x: Scheda = await fetchAPI(`/api/assistenza/schede/${s.id}/gsx-aperta`, { method: "POST",
+        body: JSON.stringify({ operatore, ...(annulla ? { annulla: true } : { non_serve: true, motivo }) }) });
+      onScheda(x);
+      toast.success(annulla ? "Tolto il segno «non serve aprirla in GSX»" : "Segnata da NON aprire in GSX: ora si assegna al tecnico");
+    } catch (e) { toast.error(e instanceof Error ? e.message : String(e)); } finally { setBusy(""); }
+  }
+  if (s.gsx_non_serve && !s.gsx_aperta_il) {
+    if (s.stato !== "accettato") return null;
+    return (
+      <div className="rounded-lg border border-gray-300 bg-gray-50 px-3 py-1.5 text-sm text-gray-800 dark:bg-gray-900 dark:text-gray-100" data-testid="gsx-non-serve">
+        ⏭️ <b>Non serve aprirla in GSX</b>{s.gsx_non_serve.da ? ` · segnato da ${s.gsx_non_serve.da}` : ""}{s.gsx_non_serve.motivo ? `: ${s.gsx_non_serve.motivo}` : ""} — si può assegnare al tecnico.
+        {!ro && <Button size="sm" variant="ghost" className="ml-2 h-6" disabled={!!busy} onClick={() => nonServe(true)}>{busy === "annulla" ? <Loader2 className="animate-spin" /> : null}Annulla</Button>}
+      </div>);
+  }
   if (!daAprireGsx(s) && !s.gsx_aperta_il) return null;
   if (s.gsx_aperta_il) {
     if (s.stato !== "accettato") return null;
@@ -56,6 +77,7 @@ export function GsxUfficiale({ s, ro, operatore, onScheda }: { s: Scheda; ro: bo
           <Button size="sm" disabled={!!busy} onClick={() => chiama("cerca")}>{busy === "cerca" ? <Loader2 className="animate-spin" /> : <Search />}Cerca la riparazione in GSX</Button>
           <Input className="h-8 w-40 bg-white dark:bg-gray-900" placeholder="n. riparazione (G…)" value={numero} onChange={(e) => setNumero(e.target.value)} />
           <Button size="sm" variant="outline" disabled={!!busy || !/^G\d{9}$/i.test(numero.trim())} title="Serve il numero G della riparazione: Apple lo verifica (una bozza non vale)" onClick={() => chiama("segna")}>{busy === "segna" ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}Segna aperta in GSX</Button>
+          <Button size="sm" variant="ghost" disabled={!!busy} title="Solo il titolare: la riparazione non passa da Apple, togli il blocco e assegnala al tecnico" onClick={() => nonServe()}>{busy === "non_serve" ? <Loader2 className="animate-spin" /> : <SkipForward />}Non serve aprirla in GSX</Button>
         </div>)}
     </div>);
 }
