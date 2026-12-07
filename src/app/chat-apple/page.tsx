@@ -370,7 +370,8 @@ function PannelloCliente({ chat, nomeChat, emailChat, passwordChat }: { chat: st
           referente: dati?.azienda ? [dati?.nome, dati?.cognome].filter(Boolean).join(" ") : "", telefoni_altri: dati?.telefono_altro || "" } as Partial<Anagrafica>}
         onSalvato={() => { toast.success("Cliente salvato: il numero WhatsApp è in rubrica"); setModale(null); carica(); }} />}
       {modale === "scheda" && <NuovaScheda cfg={null} operatore={operatore} setOperatore={setOperatore} onClose={() => setModale(null)}
-        iniziale={{ azienda: anag?.denominazione || nomeDa(dati), telefono: tel ? `+${tel}` : "", password_dispositivo: dati?.password_dispositivo || passwordChat || undefined, email: anag?.email || dati?.email || emailChat || "", anagrafica: anag,
+        iniziale={{ azienda: anag?.denominazione || nomeDa(dati), telefono: tel ? `+${tel}` : "", password_dispositivo: dati?.password_dispositivo || passwordChat || undefined,
+          apple_id: dati?.apple_id || undefined, password_apple_id: dati?.password_apple_id || undefined, email: anag?.email || dati?.email || emailChat || "", anagrafica: anag,
           prodotto: [dati?.prodotto, dati?.modello].filter(Boolean).join(" ") || undefined, seriale: dati?.seriale || dati?.imei || undefined,
           difetto: dati?.difetto || undefined, note: [dati?.accessori && `Accessori: ${dati.accessori}`, dati?.note].filter(Boolean).join(" · ") || undefined }}
         onCreata={() => { toast.success("Scheda creata"); setModale(null); carica(); }} />}

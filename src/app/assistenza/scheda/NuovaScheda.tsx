@@ -25,6 +25,8 @@ export function NuovaScheda({ cfg, operatore, setOperatore, onClose, onCreata, o
   iniziale?: { azienda?: string; telefono?: string; email?: string; difetto?: string; prodotto?: string; seriale?: string;
     /** 26/11/2026: password scritta dal cliente in chat (banco: nome → email → password) */
     password_dispositivo?: string;
+    /** 07/12/2026 (63573): email e password dell'ID Apple lette dalla chat, ognuna nel suo campo */
+    apple_id?: string; password_apple_id?: string;
     /** 25/10/2026: scheda aperta dalla chat WhatsApp 334 con il cliente già in rubrica */
     anagrafica?: Anagrafica | null; note?: string };
 }) {
@@ -33,7 +35,8 @@ export function NuovaScheda({ cfg, operatore, setOperatore, onClose, onCreata, o
   const [anag, setAnag] = useState<Anagrafica | null>(null);
   const [schedaCli, setSchedaCli] = useState(false);
   const [app, setApp] = useState<ValoriApparecchio>({ difetto: iniziale?.difetto || undefined, seriale: iniziale?.seriale || undefined, prodotto: iniziale?.prodotto || undefined,
-    password_dispositivo: iniziale?.password_dispositivo || undefined });
+    password_dispositivo: iniziale?.password_dispositivo || undefined, apple_id: iniziale?.apple_id || undefined,
+    password_apple_id: iniziale?.password_apple_id || undefined });
   const [stampaA4, setStampaA4] = useState(false);       // SEMPRE spenta di default (Christian 04/10)
   const [stampaEt, setStampaEt] = useState(true);
   const [inArrivo, setInArrivo] = useState(false);
