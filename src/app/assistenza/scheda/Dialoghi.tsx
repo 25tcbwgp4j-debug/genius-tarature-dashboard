@@ -764,7 +764,7 @@ export function DialogoConsegna({ s, admin = false, onClose, onConsegna, onScont
 // ---------------------------------------------------------------------------
 type AnteSped = {
   indirizzo: Record<string, string>; mancanti: string[]; indirizzo_libero: string | null; oggetto: string; corpo: string; prova: boolean; email: string | null;
-  corriere: "UPS" | "DHL"; prenota: boolean; giorno_ritiro: string | null; ritiro_presso: string | null; test: boolean; dhl_produzione: boolean; dhl_configurato: boolean;
+  corriere: "UPS" | "DHL" | "GLS"; prenota: boolean; giorno_ritiro: string | null; ritiro_presso: string | null; test: boolean; dhl_produzione: boolean; dhl_configurato: boolean; gls_produzione?: boolean; gls_configurato?: boolean;
 };
 type ModoCorriere = "riconsegna" | "ritiro" | "cliente";
 
@@ -775,13 +775,13 @@ export function DialogoCorriere({ s, operatore, iniziale = "riconsegna", onClose
 }) {
   const [modo, setModo] = useState<ModoCorriere>(iniziale);
   // 24/10/2026: il corriere abituale del cliente (anagrafica), es. Archimedia → DHL
-  const [corriere, setCorriere] = useState<"UPS" | "DHL">(
-    s.anagrafica?.corriere_default === "DHL" ? "DHL" : "UPS");
+  const [corriere, setCorriere] = useState<"UPS" | "DHL" | "GLS">(
+    s.anagrafica?.corriere_default === "DHL" ? "DHL" : s.anagrafica?.corriere_default === "GLS" ? "GLS" : "UPS");
   const [ind, setInd] = useState<Record<string, string>>({});
   const [ante, setAnte] = useState<AnteSped | null>(null);
   const [giorno, setGiorno] = useState("");
   const [daNoi, setDaNoi] = useState<boolean | null>(null);
-  const prenotaDaNoi = daNoi ?? corriere === "DHL";
+  const prenotaDaNoi = daNoi ?? corriere !== "UPS";
   // 28/10/2026 (Christian, 63224): il gestionale è in produzione → si parte con l'etichetta VERA (prima «Prova» era spuntata
   // e la riconsegna usciva finta, 1ZXXXX…). Le schede di prova restano sempre in prova (provaForzata).
   const [prova, setProva] = useState(false);
@@ -807,7 +807,7 @@ export function DialogoCorriere({ s, operatore, iniziale = "riconsegna", onClose
   }, [s.id, chiave, modo]);
   const provaForzata = !!ante?.prova;
   const inProva = prova || provaForzata;
-  const dhlBloccato = corriere === "DHL" && !inProva && !ante?.dhl_produzione;
+  const dhlBloccato = (corriere === "DHL" && !inProva && !ante?.dhl_produzione) || (corriere === "GLS" && !inProva && !ante?.gls_produzione);
   async function crea() {
     if (!operatore) { chiediOperatore(); return; }
     if (dir === "riconsegna" && !inProva && !parte) { toast.error("Scegli quando parte il pacco: oggi o un altro giorno"); return; }
@@ -831,15 +831,15 @@ export function DialogoCorriere({ s, operatore, iniziale = "riconsegna", onClose
   const a = ante?.indirizzo || {};
   const C = (k: string, l: string) => <Campo label={l}><input className={campo} value={ind[k] ?? a[k] ?? ""} onChange={(e) => setInd({ ...ind, [k]: e.target.value })} /></Campo>;
   const MODI: [ModoCorriere, string, string][] = [
-    ["riconsegna", "Spedisco io al cliente", "creo l'etichetta UPS o DHL e (se serve) prenoto il ritiro da noi in Viale Somalia"],
-    ["ritiro", "Etichetta per farci arrivare il dispositivo", "mando al cliente l'etichetta UPS o DHL: il corriere ritira da lui (o lui porta il pacco a un punto)"],
+    ["riconsegna", "Spedisco io al cliente", "creo l'etichetta UPS, DHL o GLS e (se serve) prenoto il ritiro da noi in Viale Somalia"],
+    ["ritiro", "Etichetta per farci arrivare il dispositivo", "UPS o DHL: mando al cliente l'etichetta e il corriere ritira da lui · GLS: niente etichetta, l'autista porta la lettera di vettura"],
     ["cliente", "Ritira il corriere del cliente", "il cliente manda il SUO corriere a ritirare da noi: nessuna etichetta nostra"]];
   return (
     <Modale titolo={`Corriere — scheda ${s.sigla}`} onClose={onClose} largo
       piedi={<><Button variant="outline" onClick={onClose}>Annulla</Button>
         {modo === "cliente"
           ? <Button disabled={busy} onClick={async () => { setBusy(true); try { await onCorriereCliente(); } finally { setBusy(false); } }}>Segna: ritira il corriere del cliente</Button>
-          : <Button disabled={busy || accMancano || !!ante?.mancanti.length || dhlBloccato || (corriere === "DHL" && !!ante && !ante.dhl_configurato)} onClick={crea}>
+          : <Button disabled={busy || accMancano || !!ante?.mancanti.length || dhlBloccato || (corriere === "DHL" && !!ante && !ante.dhl_configurato) || (corriere === "GLS" && !!ante && !ante.gls_configurato)} onClick={crea}>
             {busy ? <Loader2 className="animate-spin" /> : <Truck />}Crea etichetta {corriere}{inProva ? " (prova)" : ""}</Button>}</>}>
       <div className="space-y-3">
         <div className="grid gap-2 sm:grid-cols-3">
@@ -854,7 +854,7 @@ export function DialogoCorriere({ s, operatore, iniziale = "riconsegna", onClose
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2"><span className="text-xs font-medium text-muted-foreground">Corriere</span>
-              <Scelta valore={corriere} opzioni={[["UPS", "UPS"], ["DHL", "DHL"]]} onChange={(c) => { setCorriere(c); setDaNoi(null); }} /></div>
+              <Scelta valore={corriere} opzioni={[["UPS", "UPS"], ["DHL", "DHL"], ["GLS", "GLS"]]} onChange={(c) => { setCorriere(c); setDaNoi(null); }} /></div>
             {ante?.indirizzo_libero && <div className="text-xs text-muted-foreground">Indicazioni sulla scheda: {ante.indirizzo_libero}</div>}
             <div className="grid gap-2 md:grid-cols-3">{C("name", "Ragione sociale / nome")}{C("attention", "Alla c.a.")}{C("phone", "Telefono")}
               {C("street", "Indirizzo")}{C("city", "Città")}<div className="grid grid-cols-2 gap-2">{C("zip", "CAP")}{C("province", "Prov.")}</div>
@@ -884,7 +884,8 @@ export function DialogoCorriere({ s, operatore, iniziale = "riconsegna", onClose
               </div>)}
             {ante?.mancanti.length ? <div className="text-sm text-red-700">Mancano: {ante.mancanti.join(", ")}</div> : null}
             {corriere === "DHL" && ante && !ante.dhl_configurato && <div className="text-sm text-red-700">DHL non configurato sul server.</div>}
-            {dhlBloccato && <div className="text-sm text-amber-800">DHL produzione non ancora attiva sul server: per ora solo in prova (sandpit).</div>}
+            {corriere === "GLS" && ante && !ante.gls_configurato && <div className="text-sm text-red-700">GLS non configurato sul server.</div>}
+            {dhlBloccato && <div className="text-sm text-amber-800">{corriere} produzione non ancora attiva sul server: per ora solo in prova.</div>}
             {ante && <div className="rounded-lg border bg-muted/30 p-2.5 text-xs">
               {ante.prova && <div className="font-semibold text-amber-800">SCHEDA DI PROVA: corriere sempre in ambiente di prova (nessun costo, nessun ritiro), mail solo a {ante.email}, nessun WhatsApp</div>}
               {ante.prenota && <div>Ritiro {corriere} prenotato {ante.ritiro_presso === "cliente" ? "dal cliente" : `da noi (${ante.ritiro_presso})`}{ante.giorno_ritiro ? ` il ${ante.giorno_ritiro.split("-").reverse().join("/")}` : ""}</div>}

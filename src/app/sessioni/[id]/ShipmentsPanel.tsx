@@ -28,7 +28,7 @@ import {
 interface ShipmentRow {
   id: string;
   direction: ShipmentDirection;
-  carrier: "UPS" | "DHL" | null;
+  carrier: "UPS" | "DHL" | "GLS" | null;
   pickup_location: string | null;
   test_mode: boolean;
   tracking: string | null;
@@ -270,12 +270,12 @@ export function ShipmentsPanel({ sessionId, session, onSessioneAggiornata }: {
 
           <div className="flex items-center gap-1 text-sm">
             <span className="text-muted-foreground mr-1">Corriere</span>
-            {(["UPS", "DHL"] as const).map((c) => (
+            {(["UPS", "DHL", "GLS"] as const).map((c) => (
               <Button key={c} size="sm" variant={(form.carrier || "UPS") === c ? "default" : "outline"} className="h-7"
                 onClick={() => setForm({
                   ...form, carrier: c,
-                  // riconsegna: con DHL il ritiro da noi va prenotato, con UPS no (passa ogni pomeriggio)
-                  ...(direction === "riconsegna" ? { book_pickup: c === "DHL", pickup_date: c === "DHL" ? (form.pickup_date || prossimoGiornoLavorativo()) : null } : {}),
+                  // riconsegna: con DHL e GLS il ritiro da noi va prenotato, con UPS no (passa ogni pomeriggio)
+                  ...(direction === "riconsegna" ? { book_pickup: c !== "UPS", pickup_date: c !== "UPS" ? (form.pickup_date || prossimoGiornoLavorativo()) : null } : {}),
                 })}>{c}</Button>
             ))}
           </div>
@@ -294,7 +294,8 @@ export function ShipmentsPanel({ sessionId, session, onSessioneAggiornata }: {
                     onChange={(e) => setForm({ ...form, pickup_date: e.target.value })} />
                 </label>
               )}
-              <span className="text-muted-foreground">(9:00-18:00, lun-ven)</span>
+              <span className="text-muted-foreground">({form.carrier === "GLS" ? "fasce GLS 9-13 e 14-18" : "9:00-18:00"}, lun-ven)</span>
+              {form.carrier === "GLS" && <span className="text-muted-foreground w-full">GLS: il cliente non stampa nulla, l&apos;autista porta la lettera di vettura. In prova si crea solo un&apos;etichetta di test, nessun ritiro.</span>}
             </div>
           )}
           {direction === "riconsegna" && (

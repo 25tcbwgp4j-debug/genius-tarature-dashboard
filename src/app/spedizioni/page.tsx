@@ -86,7 +86,7 @@ function Spedizioni() {
       <div className="flex items-center gap-2">
         <Truck className="w-6 h-6" />
         <h1 className="text-2xl font-bold">Spedizioni</h1>
-        <span className="text-sm text-muted-foreground">UPS e DHL · Tarature e Apple · una società</span>
+        <span className="text-sm text-muted-foreground">UPS, DHL e GLS · Tarature e Apple · una società</span>
       </div>
       <SituazionePacchi versione={versione} />
       {stato && <NuovaSpedizione stato={stato} onFatta={() => setVersione((v) => v + 1)} />}
@@ -104,7 +104,7 @@ function NuovaSpedizione({ stato, onFatta }: { stato: SpedStato; onFatta: () => 
   const [modo, setModo] = useState<Modo>("libera");
   const [pratica, setPratica] = useState<SpedPratica | null>(null);
   const [tipo, setTipo] = useState<SpedTipo>("spedizione");
-  const [corriere, setCorriere] = useState<"UPS" | "DHL">("UPS");
+  const [corriere, setCorriere] = useState<"UPS" | "DHL" | "GLS">("UPS");
   const [giorno, setGiorno] = useState(prossimoFeriale());
   const [colli, setColli] = useState(1);
   const [peso, setPeso] = useState(1);
@@ -123,7 +123,8 @@ function NuovaSpedizione({ stato, onFatta }: { stato: SpedStato; onFatta: () => 
 
   const prenota = tipo === "ritiro_prenotato" || tipo === "spedizione_ritiro";
   const direzione = tipo.startsWith("ritiro") ? "ritiro" : "riconsegna";
-  const dhlBloccato = corriere === "DHL" && (!stato.dhl_configurato || (!prova && !stato.dhl_produzione));
+  const dhlBloccato = (corriere === "DHL" && (!stato.dhl_configurato || (!prova && !stato.dhl_produzione)))
+    || (corriere === "GLS" && (!stato.gls_configurato || (!prova && !stato.gls_produzione)));   // 09/12/2026: GLS come DHL
   const serveOperatore = modo === "scheda";
 
   const corpoLibera = useCallback(() => ({
@@ -244,7 +245,7 @@ function NuovaSpedizione({ stato, onFatta }: { stato: SpedStato; onFatta: () => 
               ))}
             </div>
             <div className="flex flex-wrap items-end gap-3 text-sm">
-              <div className="flex gap-1">{(["UPS", "DHL"] as const).map((c) => <Button key={c} size="sm" variant={corriere === c ? "default" : "outline"} onClick={() => setCorriere(c)}>{c}</Button>)}</div>
+              <div className="flex gap-1">{(["UPS", "DHL", "GLS"] as const).map((c) => <Button key={c} size="sm" variant={corriere === c ? "default" : "outline"} onClick={() => setCorriere(c)}>{c}</Button>)}</div>
               {prenota && <label className="flex flex-col"><span className="text-xs text-muted-foreground">Giorno del ritiro (lun-ven)</span>
                 <Input type="date" className="h-8 w-40" value={giorno} onChange={(e) => setGiorno(e.target.value)} /></label>}
               <label className="flex flex-col"><span className="text-xs text-muted-foreground">Colli</span>
@@ -295,6 +296,9 @@ function NuovaSpedizione({ stato, onFatta }: { stato: SpedStato; onFatta: () => 
           </div>
           {corriere === "DHL" && !stato.dhl_configurato && <p className="text-sm text-red-700 dark:text-red-300">DHL non configurato sul server.</p>}
           {corriere === "DHL" && stato.dhl_configurato && !prova && !stato.dhl_produzione && <p className="text-sm text-amber-800 dark:text-amber-300">DHL produzione non ancora attiva sul server: per ora solo in prova (sandpit).</p>}
+          {corriere === "GLS" && !stato.gls_configurato && <p className="text-sm text-red-700 dark:text-red-300">GLS non configurato sul server.</p>}
+          {corriere === "GLS" && stato.gls_configurato && !prova && !stato.gls_produzione && <p className="text-sm text-amber-800 dark:text-amber-300">GLS produzione non ancora attiva: siamo in collaudo con GLS (attesa codici definitivi), per ora solo in prova.</p>}
+          {corriere === "GLS" && direzione === "ritiro" && <p className="text-sm text-muted-foreground">GLS: il cliente non stampa nulla, l&apos;autista porta la lettera di vettura (fascia 9-13 / 14-18). In prova si crea solo un&apos;etichetta di test, nessun ritiro.</p>}
           {serveOperatore && <SceltaOperatore value={operatore} onChange={setOperatore} compatto className="max-w-md" />}
           <div className="flex justify-end">
             <Button disabled={busy || !ante || !!ante.mancanti?.length || dhlBloccato || (serveOperatore && !operatore)} onClick={crea}>
@@ -403,7 +407,7 @@ function Elenco({ versione, vedeSchede }: { versione: number; vedeSchede: boolea
           {vedeSchede && <option value="scheda">Schede assistenza</option>}<option value="libera">Spedizioni libere</option>
         </select>
         <select className="h-9 rounded-md border px-2 text-sm bg-background" value={corriere} onChange={(e) => setCorriere(e.target.value)} aria-label="Corriere">
-          <option value="">UPS e DHL</option><option value="UPS">Solo UPS</option><option value="DHL">Solo DHL</option>
+          <option value="">Tutti i corrieri</option><option value="UPS">Solo UPS</option><option value="DHL">Solo DHL</option><option value="GLS">Solo GLS</option>
         </select>
         <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={prove} onChange={(e) => setProve(e.target.checked)} /> mostra le prove</label>
         <Input className="h-9 w-56" placeholder="Tracking, PRN, nome, riferimento" value={q} onChange={(e) => setQ(e.target.value)} />

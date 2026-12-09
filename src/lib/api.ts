@@ -1033,7 +1033,7 @@ export interface ShipmentAddress {
 export interface ShipmentRequest {
   direction: ShipmentDirection;
   /** UPS (default) o DHL: una società, due divisioni, stessi corrieri (02/10/2026) */
-  carrier?: 'UPS' | 'DHL';
+  carrier?: 'UPS' | 'DHL' | 'GLS';
   operator?: string;
   pickup_date?: string | null;
   book_pickup?: boolean;
@@ -1087,12 +1087,12 @@ export async function cancelShipment(shipmentId: string) {
 export type SpedTipo = 'ritiro_prenotato' | 'ritiro_senza' | 'spedizione' | 'spedizione_ritiro';
 export type SpedIndirizzo = ShipmentAddress;
 export interface SpedStato {
-  dhl_configurato: boolean; dhl_produzione: boolean; ups_configurato: boolean; vede_assistenza: boolean; email_test: string; operatori: string[];
+  dhl_configurato: boolean; dhl_produzione: boolean; gls_configurato?: boolean; gls_produzione?: boolean; ups_configurato: boolean; vede_assistenza: boolean; email_test: string; operatori: string[];
 }
 export interface SpedPratica { id: string; tipo: 'sessione' | 'scheda'; titolo: string; cliente: string; dettaglio: string; data: string | null }
 export interface SpedRubrica { fonte: 'clienti' | 'anagrafiche'; customer_id?: string; anagrafica_id?: string; email: string; indirizzo: SpedIndirizzo }
 export interface SpedRiga {
-  id: string; session_id: string | null; scheda_id: string | null; attivita: string | null; carrier: 'UPS' | 'DHL';
+  id: string; session_id: string | null; scheda_id: string | null; attivita: string | null; carrier: 'UPS' | 'DHL' | 'GLS';
   direction: ShipmentDirection; tipo: SpedTipo | null; riferimento: string | null; contenuto: string | null; note: string | null;
   test_mode: boolean; tracking: string | null; pickup_prn: string | null; pickup_date: string | null; pickup_location: string | null;
   pickup_error: string | null; packages: number; cost: number | null; currency: string | null; address: Partial<ShipmentAddress> | null;
@@ -1122,7 +1122,7 @@ export const spedElenco = (f: { attivita?: string; pratica?: string; corriere?: 
 };
 export const spedAnteprimaLibera = (b: Record<string, unknown>): Promise<{
   indirizzo: SpedIndirizzo; mancanti: string[]; oggetto: string; corpo: string; email: string | null; mittente_lab: SpedIndirizzo;
-  dhl_configurato: boolean; dhl_produzione: boolean; fonti?: string[];
+  dhl_configurato: boolean; dhl_produzione: boolean; gls_configurato?: boolean; gls_produzione?: boolean; fonti?: string[];
 }> => fetchAPI('/api/spedizioni/libera/anteprima', postJ(b));
 export const spedCreaLibera = (b: Record<string, unknown>): Promise<{
   id: string; corriere: string; tracking: string; prn: string | null; test: boolean; pickup_error: string | null; mail: string;

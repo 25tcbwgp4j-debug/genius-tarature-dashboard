@@ -83,7 +83,7 @@ function FinestraSpedisci({ link, onChiudi, onFatta }: { link: LinkDocumento; on
   const [email, setEmail] = useState("");
   const [rif, setRif] = useState("");
   const [contenuto, setContenuto] = useState("");
-  const [corriere, setCorriere] = useState<"UPS" | "DHL">("UPS");
+  const [corriere, setCorriere] = useState<"UPS" | "DHL" | "GLS">("UPS");
   const [ritiro, setRitiro] = useState(false);
   const [colli, setColli] = useState(1);
   const [peso, setPeso] = useState("1");
@@ -147,7 +147,8 @@ function FinestraSpedisci({ link, onChiudi, onFatta }: { link: LinkDocumento; on
     } catch (e) { toastErrore(e); } finally { setBusy(false); }
   }
 
-  const dhlBloccato = corriere === "DHL" && !!stato && (!stato.dhl_configurato || (!prova && !stato.dhl_produzione));
+  const dhlBloccato = !!stato && ((corriere === "DHL" && (!stato.dhl_configurato || (!prova && !stato.dhl_produzione)))
+    || (corriere === "GLS" && (!stato.gls_configurato || (!prova && !stato.gls_produzione))));   // 09/12/2026: GLS come DHL
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label="Spedisci" onClick={onChiudi}>
       <div className="max-h-[95vh] w-full max-w-xl space-y-3 overflow-y-auto rounded-t-xl bg-background p-4 shadow-2xl sm:rounded-xl" onClick={(e) => e.stopPropagation()}>
@@ -191,8 +192,8 @@ function FinestraSpedisci({ link, onChiudi, onFatta }: { link: LinkDocumento; on
               <Input className="h-9" maxLength={35} value={contenuto} onChange={(e) => setContenuto(e.target.value)} /></label>
           </div>
           <div className="flex flex-wrap items-center gap-3 text-sm">
-            <select className={campo} value={corriere} onChange={(e) => { const c = e.target.value as "UPS" | "DHL"; setCorriere(c); setRitiro(c === "DHL"); }}>
-              <option value="UPS">UPS</option><option value="DHL">DHL</option></select>
+            <select className={campo} value={corriere} onChange={(e) => { const c = e.target.value as "UPS" | "DHL" | "GLS"; setCorriere(c); setRitiro(c !== "UPS"); }}>
+              <option value="UPS">UPS</option><option value="DHL">DHL</option><option value="GLS">GLS</option></select>
             <label className="flex items-center gap-1">Colli <Input className="h-9 w-16" type="number" min={1} max={20} value={colli} onChange={(e) => setColli(Math.max(1, Number(e.target.value) || 1))} /></label>
             <label className="flex items-center gap-1">Peso kg <Input className="h-9 w-20" inputMode="decimal" value={peso} onChange={(e) => setPeso(e.target.value)} /></label>
             <label className="flex items-center gap-1"><input type="checkbox" checked={ritiro} onChange={(e) => setRitiro(e.target.checked)} />
@@ -204,7 +205,7 @@ function FinestraSpedisci({ link, onChiudi, onFatta }: { link: LinkDocumento; on
             <label className="flex items-center gap-1"><input type="checkbox" checked={prova} onChange={(e) => setProva(e.target.checked)} />
               PROVA ({corriere} test: gratis, nessun corriere, mail solo a {stato?.email_test || "info@avantifiori.it"})</label>
           </div>
-          {dhlBloccato && <p className="text-sm text-amber-800">DHL produzione non ancora attiva sul server: per ora solo in prova (sandpit).</p>}
+          {dhlBloccato && <p className="text-sm text-amber-800">{corriere} produzione non ancora attiva sul server: per ora solo in prova.</p>}
           {ante && (
             <div className="space-y-1 rounded-md border bg-muted/30 p-2 text-sm" data-testid="anteprima-spedizione">
               {ante.mancanti.length ? <div className="text-red-700">Mancano: {ante.mancanti.join(", ")}</div> : <div className="text-emerald-700">Indirizzo completo</div>}
