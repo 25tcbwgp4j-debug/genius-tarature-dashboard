@@ -3,7 +3,7 @@
 // PREVENTIVO della scheda (05/10/2026, specifica §4 e §8.7-8.8):
 // · scelto l'intervento, si propongono le VOCI DEL MODELLO della scheda (assistenza_voci, ripiego sulla famiglia) con i
 //   prezzi: 1ª ipotesi = assistenza, 2ª = assistenza ufficiale, 3ª eventuale AGGIUNGIBILE (es. recupero backup);
-// · prezzi SEMPRE IVA COMPRESA («+IVA» solo come opzione esplicita della riga), dicitura «probabile recupero dati»;
+// · prezzi IVA COMPRESA («Imponibile + IVA» scelta esplicita della riga; SEMPRE per i clienti a imponibile come Bagnetti), «probabile recupero dati»;
 // · spedizione a flag (A/R · solo ritiro · solo ritorno, 28 € modificabile), testi standard che si AGGIUNGONO;
 // · preventivo AGGIUNTIVO dopo l'accettazione (nuovo blocco con le sue ipotesi);
 // · pulsante chiaro «INVIA PREVENTIVO» → mail + WhatsApp.
@@ -31,7 +31,15 @@ export function Preventivo({ s, attuale, bz, setBz, ro, onInvia, onNotaInterna, 
   onConcordato?: () => void;
 }) {
   const righe = bz.righe;
-  const setRighe = (f: (r: EstimateLine[]) => EstimateLine[]) => setBz((b) => ({ ...b, righe: f(b.righe) }));
+  // 09/12/2026 (Christian, 63677 Bagnetti): cliente che lavora con gli IMPONIBILI (anagrafica «preventivo_imponibile») →
+  // ogni voce nuova nasce «IMPONIBILE + IVA» (iva: true). Gli articoli di magazzino restano col prezzo IVA compresa.
+  const soloImponibile = !!s.collegamenti?.preventivo_imponibile_cliente;
+  const setRighe = (f: (r: EstimateLine[]) => EstimateLine[]) => setBz((b) => {
+    let nuove = f(b.righe);
+    if (soloImponibile) nuove = nuove.map((x, j) => (j >= b.righe.length && x.iva === undefined && !eArticolo(x) ? { ...x, iva: true } : x));
+    return { ...b, righe: nuove };
+  });
+  const vociIvaCompresa = soloImponibile ? righe.filter((x) => !x.iva && !eArticolo(x) && x.p !== "" && x.p != null).length : 0;
   const accettato = s.preventivo_stato === "accettato" || s.preventivo_esito === "accettato";
   const inviato = s.preventivo_stato === "inviato";
   const bb = blocchi(righe);
@@ -147,7 +155,8 @@ export function Preventivo({ s, attuale, bz, setBz, ro, onInvia, onNotaInterna, 
 
   return (
     <Sezione titolo="Preventivo" icona={<Sparkles />} sottotitolo={statoPrev}
-      azioni={<span className="text-sm">Totale proposto <b className="text-base">{eur(tot)}</b> <span className="text-xs text-muted-foreground">IVA compresa</span></span>}>
+      azioni={<span className="text-sm">Totale proposto <b className="text-base">{eur(tot)}</b> <span className="text-xs text-muted-foreground">IVA compresa</span>
+        {soloImponibile && tot > 0 && <> · <b className="text-base text-amber-800 dark:text-amber-300">{eur(Math.round(tot / 1.22 * 100) / 100)} + IVA</b></>}</span>}>
       <div className="space-y-4">
         {/* 12/11/2026 (Christian, 63395): la VERIFICA del tecnico si legge SUBITO qui, senza scendere a fondo pagina */}
         {!!(s.note_verifica || "").trim() && (
@@ -173,8 +182,22 @@ export function Preventivo({ s, attuale, bz, setBz, ro, onInvia, onNotaInterna, 
           {s.collegamenti?.preventivo_imponibile_cliente && <span className="rounded bg-amber-100 px-1.5 text-xs text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">sempre attivo per questo cliente</span>}
         </label>
 
+        {/* 09/12/2026 (Christian, 63677): per i clienti a imponibile (Bagnetti) deve essere chiarissimo che i prezzi sono + IVA */}
+        {soloImponibile && (
+          <div className="rounded-lg border-2 border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-100" data-testid="avviso-imponibile">
+            <div className="font-bold">💼 CLIENTE A IMPONIBILE: ogni prezzo si scrive IMPONIBILE e al cliente si aggiunge l&apos;IVA (es. € 269 + IVA = € 328,18)</div>
+            <div className="text-xs">Le voci nuove sono già impostate su «Imponibile + IVA». Per Bagnetti: una sola voce, niente ipotesi in assistenza ufficiale né Touch ID.</div>
+            {vociIvaCompresa > 0 && (
+              <div className="mt-1 flex flex-wrap items-center gap-2 font-semibold text-red-700 dark:text-red-400">
+                ⚠️ {vociIvaCompresa === 1 ? "1 voce è" : `${vociIvaCompresa} voci sono`} ancora IVA COMPRESA
+                {!ro && <Button size="xs" variant="outline" onClick={() => setBz((b) => ({ ...b, righe: b.righe.map((x) => (eArticolo(x) ? x : { ...x, iva: true })) }))}>Metti tutte «Imponibile + IVA»</Button>}
+              </div>
+            )}
+          </div>
+        )}
+
         {bb.map((b) => (
-          <Blocco key={b} b={b} righe={righe} ro={ro} attivo={b === bloccoAttivo} onAttiva={() => setBloccoAttivo(b)}
+          <Blocco key={b} b={b} righe={righe} ro={ro} attivo={b === bloccoAttivo} onAttiva={() => setBloccoAttivo(b)} soloImponibile={soloImponibile}
             accettato={accettato || (b < Math.max(...bb) && s.preventivo_stato !== "da_fare")}
             upd={upd} togli={togli} setRighe={setRighe} />
         ))}
@@ -317,8 +340,8 @@ export function Preventivo({ s, attuale, bz, setBz, ro, onInvia, onNotaInterna, 
   );
 }
 
-function Blocco({ b, righe, ro, attivo, onAttiva, upd, togli, setRighe, accettato }: {
-  b: number; righe: EstimateLine[]; ro: boolean; attivo: boolean; onAttiva: () => void; accettato: boolean;
+function Blocco({ b, righe, ro, attivo, onAttiva, upd, togli, setRighe, accettato, soloImponibile }: {
+  b: number; righe: EstimateLine[]; ro: boolean; attivo: boolean; onAttiva: () => void; accettato: boolean; soloImponibile: boolean;
   upd: (i: number, k: keyof EstimateLine, v: unknown) => void; togli: (i: number) => void; setRighe: (f: (r: EstimateLine[]) => EstimateLine[]) => void;
 }) {
   const fisse = righe.map((r, i) => ({ r, i })).filter((x) => blocco(x.r) === b && x.r.opt == null);
@@ -334,7 +357,7 @@ function Blocco({ b, righe, ro, attivo, onAttiva, upd, togli, setRighe, accettat
       {fisse.length > 0 && (
         <div className="space-y-1.5 rounded-xl border-2 border-amber-300 bg-amber-50/60 p-2.5 dark:border-amber-800 dark:bg-amber-950/20">
           <div className="text-xs font-semibold">Voci fisse <span className="font-normal text-muted-foreground">— si sommano sempre</span></div>
-          {fisse.map(({ r, i }) => <Riga key={i} r={r} i={i} ro={ro} upd={upd} togli={togli} />)}
+          {fisse.map(({ r, i }) => <Riga key={i} r={r} i={i} ro={ro} upd={upd} togli={togli} soloImponibile={soloImponibile} />)}
         </div>
       )}
       {ips.map((ip) => (
@@ -356,14 +379,16 @@ function Blocco({ b, righe, ro, attivo, onAttiva, upd, togli, setRighe, accettat
             {!ro && <Button size="xs" variant="ghost" title="Trasforma questa ipotesi in voce fissa (sempre nel totale)"
               onClick={() => setRighe((rr) => rr.map((x) => (blocco(x) === b && x.opt === ip.opt ? { ...x, opt: null, agg: false, on: false } : x)))}>→ voce fissa</Button>}
           </div>
-          <div className="space-y-1.5">{ip.righe.map(({ r, i }) => <Riga key={i} r={r} i={i} ro={ro} upd={upd} togli={togli} />)}</div>
+          <div className="space-y-1.5">{ip.righe.map(({ r, i }) => <Riga key={i} r={r} i={i} ro={ro} upd={upd} togli={togli} soloImponibile={soloImponibile} />)}</div>
         </div>
       ))}
     </div>
   );
 }
 
-function Riga({ r, i, ro, upd, togli, etichetta }: { r: EstimateLine; i: number; ro: boolean; upd: (i: number, k: keyof EstimateLine, v: unknown) => void; togli: (i: number) => void; etichetta?: string }) {
+function Riga({ r, i, ro, upd, togli, etichetta, soloImponibile }: { r: EstimateLine; i: number; ro: boolean; upd: (i: number, k: keyof EstimateLine, v: unknown) => void; togli: (i: number) => void; etichetta?: string; soloImponibile?: boolean }) {
+  const conPrezzo = r.p !== "" && r.p != null;
+  const sbagliata = !!soloImponibile && !r.iva && !eArticolo(r) && conPrezzo;
   return (
     <div className="space-y-1">
       <div className="flex items-start gap-1.5">
@@ -375,9 +400,14 @@ function Riga({ r, i, ro, upd, togli, etichetta }: { r: EstimateLine; i: number;
             <input className={`${campo} h-8 text-center font-semibold tabular-nums`} disabled={ro} type="number" min={1} max={99} value={r.qta ?? 1}
               onChange={(e) => { const n = conQuantita(r, Number(e.target.value)); upd(i, "qta", n.qta); upd(i, "p", n.p); }} /></label>
         )}
-        <div className="relative w-24 shrink-0">
-          <span className="pointer-events-none absolute left-2 top-2 text-sm text-muted-foreground">€</span>
-          <input className={`${campo} pl-5 text-right font-semibold tabular-nums`} disabled={ro} inputMode="decimal" value={r.p ?? ""} onChange={(e) => upd(i, "p", e.target.value.replace(",", "."))} />
+        {/* 09/12/2026 (Christian, 63677): sopra il prezzo si legge SEMPRE cosa è: IVA COMPRESA oppure IMPONIBILE (+ IVA) */}
+        <div className="flex w-28 shrink-0 flex-col items-end">
+          <span className={`text-[10px] font-bold uppercase tracking-wide ${r.iva ? "text-amber-700 dark:text-amber-400" : sbagliata ? "text-red-600" : "text-muted-foreground"}`} data-testid="tipo-prezzo">
+            {r.iva ? "imponibile + IVA" : "IVA compresa"}</span>
+          <div className="relative w-full">
+            <span className="pointer-events-none absolute left-2 top-2 text-sm text-muted-foreground">€</span>
+            <input className={`${campo} pl-5 text-right font-semibold tabular-nums ${r.iva ? "border-2 border-amber-500" : sbagliata ? "border-2 border-red-500" : ""}`} disabled={ro} inputMode="decimal" value={r.p ?? ""} onChange={(e) => upd(i, "p", e.target.value.replace(",", "."))} />
+          </div>
         </div>
         {!ro && <button type="button" title="Togli la voce" className="mt-1.5 rounded p-1 text-muted-foreground hover:bg-muted hover:text-red-600" onClick={() => togli(i)}><Trash2 className="size-4" /></button>}
       </div>
@@ -390,8 +420,15 @@ function Riga({ r, i, ro, upd, togli, etichetta }: { r: EstimateLine; i: number;
           <option value="">recupero dati: —</option>{NOTE_RECUPERO.map((n) => <option key={n} value={n}>{n}</option>)}</select>
         <label className="flex items-center gap-1" title="Prezzo barrato: «scontato da € …» (non si somma)">scontato da €
           <input className="h-7 w-16 rounded border bg-background px-1 text-right" disabled={ro} inputMode="decimal" value={r.listino ?? ""} onChange={(e) => upd(i, "listino", e.target.value ? Number(e.target.value.replace(",", ".")) : null)} /></label>
-        <label className="flex items-center gap-1" title="Solo se voluto: il prezzo scritto è NETTO e al cliente si aggiunge l'IVA"><input type="checkbox" disabled={ro} checked={!!r.iva} onChange={(e) => upd(i, "iva", e.target.checked)} />+IVA</label>
-        {r.iva && <span className="font-medium text-amber-700">= {eur(rowTotal(r))} IVA compresa</span>}
+        {/* 09/12/2026 (Christian, 63677): prima era un piccolo «+IVA» che non si notava → scelta a due pulsanti ben visibile */}
+        <div className="flex overflow-hidden rounded-md border text-xs font-semibold" role="group" aria-label="Tipo di prezzo" data-testid="scelta-iva">
+          <button type="button" disabled={ro} onClick={() => upd(i, "iva", false)}
+            className={`px-2 py-1 ${!r.iva ? "bg-slate-700 text-white dark:bg-slate-300 dark:text-slate-900" : "bg-background text-muted-foreground hover:bg-muted"}`}>IVA compresa</button>
+          <button type="button" disabled={ro} onClick={() => upd(i, "iva", true)}
+            className={`border-l px-2 py-1 ${r.iva ? "bg-amber-500 text-white" : "bg-background text-muted-foreground hover:bg-muted"}`}>Imponibile + IVA</button>
+        </div>
+        {r.iva && conPrezzo && <span className="rounded bg-amber-100 px-2 py-0.5 text-sm font-bold text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">{eur(Number(r.p))} + IVA = {eur(rowTotal(r))}</span>}
+        {sbagliata && <span className="rounded bg-red-100 px-2 py-0.5 text-sm font-bold text-red-800 dark:bg-red-950/40 dark:text-red-300">⚠️ cliente a imponibile: questa voce va «Imponibile + IVA»</span>}
       </div>
     </div>
   );
