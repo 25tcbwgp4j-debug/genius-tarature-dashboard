@@ -357,7 +357,8 @@ export const DATI_CLIENTE: Record<DatiCliente, { breve: string; lungo: string }>
 };
 export const CANALI_RISPOSTA: [string, string][] = [["telefono", "Telefono"], ["whatsapp", "WhatsApp"], ["mail", "Mail"], ["negozio", "In negozio"], ["online", "Online"]];
 /** 15/11/2026 (piano 1.3, «sempre ok scritto»): i soli canali che valgono come ok del cliente (il telefono no). */
-export const CANALI_OK_SCRITTO: [string, string][] = [["mail", "Mail"], ["whatsapp", "WhatsApp"], ["online", "Online"], ["negozio", "In negozio (firmato)"]];
+export const CANALI_OK_SCRITTO: [string, string][] = [["mail", "Mail"], ["whatsapp", "WhatsApp"], ["online", "Online"], ["negozio", "In negozio (firmato)"],
+  ["verbale", "Verbalmente o al telefono"]];   // 09/12/2026 (Christian, Bagnetti accetta sempre a voce)
 /** 15/11/2026: colori delle chiavette OpenCore (codici delle etichette: 1, 2, K2, K3, VERDE MAC, KING, VERDE WIN, BLU, WINDOWS). */
 export const COLORE_CHIAVETTA: Record<string, string> = {
   "1": "bg-gray-700 text-white border-gray-800", "2": "bg-gray-500 text-white border-gray-600",

@@ -124,7 +124,7 @@ function Canali({ mail, wa, setMail, setWa }: { mail: boolean; wa: boolean; setM
 }
 
 // ---------------------------------------------------------------------------
-/** 15/11/2026 (piano 1.3, «sempre ok scritto»): dove il cliente ha dato l'ok per iscritto. Il telefono non vale.
+/** 15/11/2026 (piano 1.3): come il cliente ha dato l'ok (dal 09/12/2026 anche «verbalmente o al telefono», Christian).
  *  Il titolare può registrare l'accettazione senza ok scritto, con il motivo (resta nel registro). */
 const SENZA_OK = "senza";
 function SceltaOk({ canale, setCanale, admin, motivo, setMotivo, evidenzia }: {
@@ -133,11 +133,10 @@ function SceltaOk({ canale, setCanale, admin, motivo, setMotivo, evidenzia }: {
   const opz: [string, string][] = [...CANALI_OK_SCRITTO, ...(admin ? [[SENZA_OK, "Nessun ok scritto (titolare)"] as [string, string]] : [])];
   return (
     <div className={`space-y-2 rounded-lg border p-2.5 ${evidenzia && !canale ? "border-2 border-red-500" : ""}`}>
-      <div className="text-xs font-medium text-muted-foreground">Dove ha accettato il cliente, per iscritto? *</div>
+      <div className="text-xs font-medium text-muted-foreground">Come ha accettato il cliente? *</div>
       <Scelta valore={canale || null} opzioni={opz.map(([k, l]) => [k, l])} onChange={setCanale} />
       {canale === SENZA_OK && <Campo label="Motivo (senza ok scritto del cliente, resta nel registro) *">
         <textarea className={area} rows={2} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="es. garanzia nostra concordata con il titolare" /></Campo>}
-      <p className="text-[11px] text-muted-foreground">Il telefono non vale come ok: si chiede la conferma per mail o WhatsApp.</p>
     </div>
   );
 }
@@ -146,7 +145,7 @@ function corpoOk(canale: string, motivo: string): Record<string, unknown> {
   return canale === SENZA_OK ? { motivo_accettazione: motivo.trim() } : canale ? { canale } : {};
 }
 const okValido = (canale: string, motivo: string) => !!canale && (canale !== SENZA_OK || motivo.trim().length >= 5);
-const MSG_OK_MANCANTE = "Serve l'ok del cliente PER ISCRITTO: scegli dove ha accettato (mail, WhatsApp, online, firmato in negozio). Il telefono non vale.";
+const MSG_OK_MANCANTE = "Scegli come ha accettato il cliente (mail, WhatsApp, online, firmato in negozio, verbalmente o al telefono).";
 
 // ---------------------------------------------------------------------------
 export type TipoInvio = "ricevuta" | "preventivo" | "aggiornamento" | "aggiornamento_riparazione" | "trova";
@@ -265,7 +264,7 @@ export function DialogoEsito({ s, righe, onClose, onEsito, admin = false }: { s:
     catch (e) {
       const c = codiceErrore(e);
       // 05/12/2026 (revisione Apple): «ok_telefono_non_valido» porta già dal server il testo da mostrare (message)
-      setErrore(c === "ok_cliente_mancante" ? MSG_OK_MANCANTE : c === "accettazione_da_esito" ? "L'accettazione va registrata da qui indicando il canale dell'ok scritto (mail, WhatsApp, online, firmato in negozio)." : (e as Error).message);
+      setErrore(c === "ok_cliente_mancante" ? MSG_OK_MANCANTE : c === "accettazione_da_esito" ? "L'accettazione va registrata da qui indicando come ha accettato il cliente (mail, WhatsApp, online, firmato in negozio, verbalmente o al telefono)." : (e as Error).message);
     } finally { setBusy(false); }
   }
   // 28/10/2026 (Christian, 63224): con un preventivo AGGIUNTIVO il rifiuto va detto esattamente: solo l'aggiuntivo (resta
