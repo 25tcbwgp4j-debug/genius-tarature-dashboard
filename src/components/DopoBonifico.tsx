@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { SceltaOperatore, useOperatore, chiediOperatore } from "@/components/Operatore";
 import { fetchAPI, EVENTO_DOCUMENTO_EMESSO } from "@/lib/api";
 import { toastErrore } from "@/lib/errori";
+import { conferma } from "@/components/Conferma";
 import { puoAggiornare } from "@/lib/polling";
 
 export const EVENTO_DOPO_BONIFICO = "bonifici:dopo";
@@ -154,7 +155,20 @@ export function DopoBonifico() {
       if (come === "non_ancora") {
         await fetchAPI(`/api/assistenza/schede/${d.scheda_id}/dopo-documento`, { method: "POST", body: JSON.stringify({ operatore }) });
       } else {
-        await fetchAPI(`/api/assistenza/schede/${d.scheda_id}/consegna`, { method: "POST", body: JSON.stringify({ operatore, modo: come }) });
+        const consegna = (extra: Record<string, unknown> = {}) =>
+          fetchAPI(`/api/assistenza/schede/${d.scheda_id}/consegna`, { method: "POST", body: JSON.stringify({ operatore, modo: come, ...extra }) });
+        try { await consegna(); }
+        catch (e) {
+          // 09/12/2026 (Christian, 63608): il server chiede la conferma degli accessori lasciati dal cliente (cavo, alimentatore…),
+          // ma questo pop-up non aveva la spunta → la scheda non si poteva chiudere. Ora si chiede qui e si riprova.
+          const msg = (e as Error)?.message || "";
+          if (!/Riconsegnare anche/i.test(msg)) throw e;
+          const acc = msg.replace(/^.*Riconsegnare anche:\s*/i, "").replace(/\.\s*Spunta.*$/i, "");
+          const ok = await conferma({ titolo: `Scheda ${d.sigla}: riconsegnare anche ${acc}`, testo: "Accessori lasciati dal cliente all'ingresso: vanno restituiti insieme al dispositivo.",
+            spunta: come === "ritiro" ? "Accessori messi / riconsegnati al cliente" : "Accessori messi nel pacco", ok: "Conferma" });
+          if (!ok) return;
+          await consegna({ accessori_confermati: true });
+        }
         // 30/10/2026 (Christian, 63227): niente più domanda automatica sulla recensione dopo la chiusura: con Invio partiva
         // senza volerlo (7 volte in 2 giorni). Si chiede solo dal riquadro ⭐ della scheda.
         toast.success(`Scheda ${d.sigla}: ${come === "ritiro" ? "riconsegnata" : "spedita"} e chiusa · la recensione si chiede dalla scheda`);
