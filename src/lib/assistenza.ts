@@ -30,7 +30,8 @@ export interface SchedaBreve {
   preventivo_verifica?: { stato: "richiesta" | "approvato" | "da_correggere"; richiesta_da?: string; richiesta_il?: string; nota?: string | null;
     risposta?: string | null; risposta_da?: string; risposta_il?: string } | null; passaggio?: { da: string; a: string; testo: string; il: string; letto_il: string | null } | null;
   /** 11/11/2026 (Christian): DATI DEL CLIENTE (importanti = tentare il recupero, NON formattare · formattabile) */
-  dati_cliente?: DatiCliente | null; dati_cliente_nota?: string | null; rimontaggio?: string | null; riparazione_stato_il?: string | null;
+  dati_cliente?: DatiCliente | null; dati_cliente_nota?: string | null;
+  backup_disco?: string | null; backup_disco_il?: string | null; backup_disco_da?: string | null;   /* 10/12/2026 migr. 252 */ rimontaggio?: string | null; riparazione_stato_il?: string | null;
   /** 15/11/2026: ultimo cambiamento della scheda (giorni di fermo reali in «Schede ferme») */
   updated_at?: string | null;
   /** 15/11/2026 (Christian): segnata «DA GESTIRE» con la nota di gestione, chi e quando (migr. 216) */

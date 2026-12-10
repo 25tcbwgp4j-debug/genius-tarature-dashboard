@@ -120,3 +120,35 @@ export function BannerDati({ s, ro, onSalva, onChiedi }: {
     </div>
   );
 }
+
+/** 10/12/2026 (Christian, 63631): SU QUALE DISCO è stato messo il backup dei dati del cliente (es. «LaCie arancione»).
+ *  Riga sotto il banner dei dati: si scrive il disco e si salva; resta chi e quando. Vuoto + Salva = tolto. */
+export function BackupDisco({ s, ro, onSalva }: { s: Scheda; ro: boolean; onSalva: (disco: string) => Promise<boolean> }) {
+  const [disco, setDisco] = useState(s.backup_disco || "");
+  const [modifica, setModifica] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const chiusa = ["consegnato", "annullata"].includes(s.stato);
+  if (!s.backup_disco && (ro || chiusa)) return null;
+  async function salva() {
+    setBusy(true);
+    try { if (await onSalva(disco.trim())) setModifica(false); } finally { setBusy(false); }
+  }
+  if (s.backup_disco && !modifica) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border-2 border-sky-600 bg-sky-50 px-3 py-2 text-sm text-sky-950 dark:bg-sky-950/40 dark:text-sky-50" data-testid="backup-disco">
+        <b className="text-base">💾 BACKUP DEI DATI SUL DISCO: {s.backup_disco}</b>
+        <span className="text-xs opacity-80">{s.backup_disco_da ? `segnato da ${s.backup_disco_da}` : ""}{s.backup_disco_il ? ` · ${dataOra(s.backup_disco_il)}` : ""}</span>
+        {!ro && !chiusa && <Button size="xs" variant="outline" className="ml-auto" onClick={() => { setDisco(s.backup_disco || ""); setModifica(true); }}>Cambia</Button>}
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-muted-foreground/40 bg-muted/30 px-3 py-1.5 text-sm" data-testid="backup-disco">
+      <b>💾 Backup dei dati: su quale disco?</b>
+      <input className="h-8 w-full rounded-md border bg-background px-2 text-sm sm:w-64" placeholder="es. LaCie arancione" value={disco}
+        onChange={(e) => setDisco(e.target.value)} maxLength={120} onKeyDown={(e) => { if (e.key === "Enter") salva(); }} />
+      <Button size="sm" disabled={busy || (!disco.trim() && !s.backup_disco)} onClick={salva}>Salva</Button>
+      {modifica && <Button size="sm" variant="ghost" disabled={busy} onClick={() => setModifica(false)}>Annulla</Button>}
+    </div>
+  );
+}

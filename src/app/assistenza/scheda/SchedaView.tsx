@@ -21,7 +21,7 @@ import { fetchAPI } from "@/lib/api";
 import {
   assAzione, assDocUrl, assEtichettaUrl, assModifica, assScheda, assTrackUrl, dataOra, documentoDaConvertire, DOCUMENTI_PDF, eur, nomeTecnico, pagaFineMese, type ConfigAssistenza, type DocPdf, type Esito, type Scheda,
 } from "@/lib/assistenza";
-import { BannerDati } from "./DatiCliente";
+import { BannerDati, BackupDisco } from "./DatiCliente";
 import { RiconsegnaFineMese } from "./RiconsegnaFineMese";
 import { blocchi, blocco, totaleConSpedizione, type EstimateLine } from "@/lib/assistenza-preventivo";
 import { gsxSchedaIdoneita, type CoperturaScheda, type DifettoApple, type GsxPrincipale, type GsxRigaPreventivo } from "@/lib/gsx";
@@ -718,6 +718,13 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
           else toast.error(`Domanda sui dati: ${[r.esito.mail && `mail ${r.esito.mail}`, r.esito.whatsapp && `WhatsApp ${r.esito.whatsapp}`].filter(Boolean).join(" · ") || "non partita"}`);
           return true;
         } catch (e) { toastErrore(e); return false; }
+      }} />
+      {/* 10/12/2026 (Christian, 63631): su quale disco è stato messo il backup dei dati del cliente */}
+      <BackupDisco s={s} ro={ro} onSalva={async (disco) => {
+        if (!operatore) { chiediOperatore(); return false; }
+        try { setS(await assModifica(s.id, { backup_disco: disco || null, operatore }));
+          toast.success(disco ? `Backup segnato sul disco «${disco}»` : "Disco del backup tolto"); onCambiata(); return true; }
+        catch (e) { toastErrore(e); return false; }
       }} />
       {/* 02/12/2026 (Christian): clienti a fine mese (Bagnetti, Flaminia) → «Riconsegno io» a riparazione finita */}
       <RiconsegnaFineMese s={s} operatore={operatore ?? null} ro={ro} onFatto={(n) => { setS(n); onCambiata(); }} />
