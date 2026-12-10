@@ -875,8 +875,7 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
         {v("conto_vendita") && <Button size="sm" variant="outline" onClick={() => stampa("etichetta_conto_vendita")}
           title="Etichetta da attaccare al prodotto in vetrina: prodotto, numero di scheda e prezzo di vendita (senza dati del cliente)"><Tag />Etichetta conto vendita</Button>}
         <Button size="sm" variant="outline" onClick={() => stampa("accettazione")} title="Stampa A4 al banco"><Printer />A4</Button>
-        {/* 14/11/2026 (Christian, 63414): foglio di riconsegna da far firmare (sui Mac con OpenCore: divieto di aggiornare) */}
-        {s.opencore_avviso && <Button size="sm" variant="outline" onClick={() => stampa("riconsegna")} title="Foglio che il cliente firma al ritiro, con l'avvertenza di NON installare aggiornamenti"><Printer />Foglio riconsegna</Button>}
+        {/* 10/12/2026 (Christian): tolto il pulsante «Foglio riconsegna» dei Mac OpenCore (14/11, 63414): il divieto di aggiornare sta nel PRONTO */}
         <span className="ml-auto" />
         <a className="inline-flex min-h-10 items-center text-xs text-muted-foreground underline sm:min-h-0" href={assTrackUrl(s.token_pubblico)} target="_blank" rel="noreferrer" title="Pagina pubblica per il cliente (senza dati personali)">pagina cliente</a>
         {/* 26/10/2026 (62245): DUPLICA anche dalle schede chiuse e storiche (la scheda originale non cambia) */}
@@ -1097,7 +1096,7 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
         serveRicambio={!(s.ricambi_attesi || []).some((r) => r.stato !== "arrivato")} onClose={() => setDlg(null)}
         notaClienteIniziale={s.nota_cliente_esito || ""} lavorazioneIniziale={String(v("lavorazione") || "")}
         onConferma={(nota, importo, notaCliente, lav) => salvaStatoRiparazione(dlg.stato, nota, importo, notaCliente, lav)} />}
-      {dlg?.k === "pronto" && <DialogoPronto paypalFee={cfg?.paypal_fee} s={s} onStampaRiconsegna={s.opencore_avviso ? () => stampa("riconsegna") : undefined} lavorazione={String(v("lavorazione") || "")} totale={(v("totale_lavorazione") as number | null) ?? null} onClose={() => setDlg(null)}
+      {dlg?.k === "pronto" && <DialogoPronto paypalFee={cfg?.paypal_fee} s={s} lavorazione={String(v("lavorazione") || "")} totale={(v("totale_lavorazione") as number | null) ?? null} onClose={() => setDlg(null)}
         onInvia={async (body) => { const r = await azione("pronto", body, body.programma_il ? "PRONTO programmato" : "PRONTO"); return r ? (r.esito as Esito) : null; }} />}
       {dlg?.k === "cambia_stato" && <DialogoCambiaStato s={s} onClose={() => setDlg(null)} onConferma={async (b) => !!(await azione("riapri", b, "Stato della scheda cambiato"))} />}
       {dlg?.k === "acconto" && <DialogoAcconto s={s} operatore={operatore} inizio={dlg.inizio} onClose={() => setDlg(null)}
@@ -1117,7 +1116,6 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
         onScontrino={async () => { if (sporca && !(await salva(true))) return; router.push(`/cassa?scheda=${s.id}`); }}
         onFattura={() => { setDlg(null); vendi("fattura"); }}
         onPagato={() => setDlg({ k: "pagato" })}
-        onStampaRiconsegna={s.opencore_avviso ? () => stampa("riconsegna") : undefined}
         onConsegna={async (modo, senzaIncasso, motivo) => {
           const daPagare = ["ritiro", "spedizione", "corriere_cliente"].includes(modo) && !s.pagata && s.saldo > 0 && !pagaFineMese(s);
           if (daPagare && !senzaIncasso) { toast.error(`Risulta ancora da pagare ${eur(s.saldo)}: incassa oppure spunta «Consegno senza incasso»`); return false; }

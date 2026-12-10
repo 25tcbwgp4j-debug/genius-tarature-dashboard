@@ -316,10 +316,10 @@ export function DialogoEsito({ s, righe, onClose, onEsito, admin = false }: { s:
 
 // ---------------------------------------------------------------------------
 /** PRONTO: ritiro in negozio o per corriere (nostro o del cliente), pagamento, totale, esito; poi mail + WhatsApp. */
-export function DialogoPronto({ s, lavorazione, totale, onClose, onInvia, paypalFee, onStampaRiconsegna }: {
+export function DialogoPronto({ s, lavorazione, totale, onClose, onInvia, paypalFee }: {
   s: Scheda; lavorazione: string; totale: number | string | null; onClose: () => void; onInvia: (b: Record<string, unknown>) => Promise<Esito | null>;
-  /** 14/11/2026 (Christian, 63414): Mac con OpenCore → dopo il PRONTO si propone il foglio di riconsegna da far firmare */
-  onStampaRiconsegna?: () => void | Promise<void>;
+  /* 10/12/2026 (Christian): il foglio di riconsegna OpenCore non si stampa più — il blocco degli aggiornamenti lo mettiamo
+     noi su ogni Mac e il divieto di aggiornare sta nella mail e nel WhatsApp del PRONTO (assistenza_opencore.avviso) */
   /** 01/11/2026: commissione PayPal vera (da /config) al posto del +3% */
   paypalFee?: PaypalFee;
 }) {
@@ -391,8 +391,7 @@ export function DialogoPronto({ s, lavorazione, totale, onClose, onInvia, paypal
         ...(cons === "spedizione" && imp && !s.impacchettato ? { impacchettato: true } : {}),
         ...(forza && duri.length ? { forza: true, forza_motivo: motivo.trim() } : {}) });
       // 29/11/2026 (Christian): tutto partito → si chiude da sola (resta il toast). Resta aperta se qualcosa non è partito
-      // o se c'è da stampare il foglio di riconsegna OpenCore (il pulsante sta nella finestra dell'esito)
-      if (r) { if (esitoTuttoOk(r) && !onStampaRiconsegna) { onClose(); return; } setFatto(r); }
+      if (r) { if (esitoTuttoOk(r)) { onClose(); return; } setFatto(r); }
     } finally { setBusy(false); }
   }
   return (
@@ -400,10 +399,7 @@ export function DialogoPronto({ s, lavorazione, totale, onClose, onInvia, paypal
       piedi={fatto ? <Button onClick={onClose}>Chiudi</Button> : <><Button variant="outline" onClick={onClose}>Annulla</Button>
         <Button disabled={busy || bloccato || (sopraPreventivo && !confImp) || (quando !== "adesso" && (!programma || passato))} onClick={invia}>{busy && <Loader2 className="animate-spin" />}{programma ? `PROGRAMMA il pronto (${new Date(programma).toLocaleString("it-IT", { timeZone: "Europe/Rome", weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })})` : `PRONTO${mail || wa ? " e avvisa il cliente" : ""}`}</Button></>}>
       {fatto ? <div className="space-y-3"><EsitoInvio e={fatto} />
-        {onStampaRiconsegna && <div className="flex flex-wrap items-center gap-3 rounded-lg border-2 border-amber-400 bg-amber-50 p-3 text-amber-950 dark:bg-amber-950/30 dark:text-amber-100">
-          <span className="text-sm font-semibold">🖨 Mac con OpenCore: stampa il FOGLIO DI RICONSEGNA (avvertenza di NON installare aggiornamenti) e fallo firmare al cliente al ritiro.</span>
-          <Button size="sm" onClick={() => void onStampaRiconsegna()}><Printer />Stampa il foglio di riconsegna</Button>
-        </div>}</div> : (
+        </div> : (
         <div className="space-y-3">
           {!ctl && !ctlErr && <div className="text-sm text-muted-foreground"><Loader2 className="mr-1 inline size-4 animate-spin" />Controllo la scheda…</div>}
           {ctlErr && <div className="rounded-lg border-2 border-red-600 bg-red-50 p-3 text-sm font-semibold text-red-950 dark:bg-red-950/40 dark:text-red-50">Non riesco a controllare la scheda (notifiche, attesa del cliente): chiudi e riapri il dialogo. Il PRONTO resta spento.</div>}
@@ -627,7 +623,7 @@ export function DialogoSaltaPreventivo({ s, admin, onClose, onSalta }: { s: Sche
 }
 
 /** 15/11/2026 (piano 2.4 + 2.5): «INCASSA E CONSEGNA» in un solo flusso — 1) pagamento (scontrino, fattura, pagamento già
- *  arrivato) · 2) come esce il dispositivo · 3) foglio di riconsegna se il Mac ha OpenCore · 4) «Conferma consegna».
+ *  arrivato) · 2) come esce il dispositivo · 3) «Conferma consegna» (il foglio di riconsegna OpenCore è stato tolto il 10/12/2026).
  *  Prima un clic su «Rottamato» o «Venduto» chiudeva subito la scheda e il saldo aperto era solo un avviso: ora la scelta
  *  si conferma, Rottamato/Venduto stanno a parte con una seconda conferma e senza incasso serve la spunta esplicita. */
 
@@ -646,11 +642,11 @@ export function AvvisoAccessori({ s, ok, setOk, cosa = "riconsegnati" }: { s: Sc
     </div>);
 }
 
-export function DialogoConsegna({ s, admin = false, onClose, onConsegna, onScontrino, onFattura, onPagato, onStampaRiconsegna }: {
+export function DialogoConsegna({ s, admin = false, onClose, onConsegna, onScontrino, onFattura, onPagato }: {
   s: Scheda; admin?: boolean; onClose: () => void;
   /** 15/11/2026 (piano 5.3): `motivo` = consegna senza pagamento confermata dal titolare (forza + forza_motivo) */
   onConsegna: (modo: string, senzaIncasso: boolean, motivo?: string) => Promise<boolean>;
-  onScontrino?: () => void; onFattura?: () => void; onPagato?: () => void; onStampaRiconsegna?: () => void;
+  onScontrino?: () => void; onFattura?: () => void; onPagato?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [motivo, setMotivo] = useState("");
@@ -664,7 +660,6 @@ export function DialogoConsegna({ s, admin = false, onClose, onConsegna, onScont
   const predefinito = s.consegna_modo === "spedizione" ? (s.consegna_corriere === "cliente" ? "corriere_cliente" : "spedizione") : "ritiro";
   const [modo, setModo] = useState<string>(predefinito);
   const [senzaIncasso, setSenzaIncasso] = useState(false);
-  const [foglio, setFoglio] = useState(false);
   const [altri, setAltri] = useState(false);
   const [accOk, setAccOk] = useState(false);
   const conAccessori = accessoriDaRiconsegnare(s).length > 0;
@@ -672,7 +667,7 @@ export function DialogoConsegna({ s, admin = false, onClose, onConsegna, onScont
   // 15/11/2026 (piano 5.3): senza incasso consegna solo il titolare, con il motivo
   const forzatura = (serveIncasso && senzaIncasso) || !!serveTitolare;
   const motivoOk = admin && motivo.trim().length >= MOTIVO_MIN;
-  const pronta = !!modo && (!serveIncasso || senzaIncasso) && (!forzatura || motivoOk) && (!onStampaRiconsegna || foglio || modo !== "ritiro")
+  const pronta = !!modo && (!serveIncasso || senzaIncasso) && (!forzatura || motivoOk)
     && (!conAccessori || accOk);
   // 18/11/2026 (Christian, 63320/63200): la 63200 (DA SPEDIRE) è stata chiusa per errore «ritirato in negozio» al posto
   // della 63320. Scheda da spedire + scelta «ritiro» → conferma esplicita con numero, cliente e modello in grande.
@@ -735,15 +730,6 @@ export function DialogoConsegna({ s, admin = false, onClose, onConsegna, onScont
           </div>
         </div>
         {conAccessori && <AvvisoAccessori s={s} ok={accOk} setOk={setAccOk} cosa={modo === "ritiro" ? "riconsegnati al cliente" : "nel pacco"} />}
-        {onStampaRiconsegna && (
-          <div className="space-y-2">
-            {passo(3, "Foglio di riconsegna (Mac con OpenCore)", foglio)}
-            <div className="flex flex-wrap items-center gap-2 pl-8 text-sm">
-              <Button size="sm" variant="outline" onClick={onStampaRiconsegna}><Printer />Stampa il foglio da far firmare</Button>
-              <label className="flex min-h-10 items-center gap-2"><input type="checkbox" className="size-4" checked={foglio} onChange={(e) => setFoglio(e.target.checked)} />Il cliente l&apos;ha firmato</label>
-            </div>
-          </div>
-        )}
         <div className="border-t pt-2">
           <button type="button" className="min-h-10 text-xs text-muted-foreground underline" onClick={() => setAltri((x) => !x)}>{altri ? "Nascondi" : "Altri esiti: rottamato o venduto…"}</button>
           {altri && (
