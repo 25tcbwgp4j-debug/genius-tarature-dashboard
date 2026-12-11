@@ -328,12 +328,13 @@ async function avvisaCliente(d: DocumentoCliente, canale: "email" | "whatsapp", 
     if (!confirm(`Inviare l'email di avviso a ${d.email}?`)) return null;
   } else {
     if (!d.whatsapp_link) { toast.error("Manca un cellulare valido del cliente: aggiungilo con «Modifica»"); return null; }
-    // Template Meta «ordine_arrivato» approvato: il messaggio parte da solo dal numero WhatsApp Business Genius Lab.
-    // Se l'invio automatico non riesce, si apre WhatsApp col testo pronto come prima.
-    if (d.whatsapp_auto && confirm("Inviare l'avviso WhatsApp dal numero Genius Lab (invio automatico)?")) {
+    // 11/12/2026 (Christian): il messaggio parte da solo dal WhatsApp del NEGOZIO 334 986 7400 (coda del gestionale, come
+    // gli avvisi delle schede) — prima partiva dal chatbot 1058 e i clienti non lo leggevano.
+    // Se la coda non lo accetta, si apre WhatsApp col testo pronto come prima.
+    if (d.whatsapp_auto && confirm("Inviare l'avviso dal WhatsApp del negozio 334 986 7400?")) {
       try {
         const r = await docAvvisa(d.id, canale, operatore, true);
-        toast.success("WhatsApp inviato dal numero Genius Lab");
+        toast.success("WhatsApp in partenza dal 334 del negozio (entro un minuto)");
         return r;
       } catch (e) {
         toastErrore(e);
