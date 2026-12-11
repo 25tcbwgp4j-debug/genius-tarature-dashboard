@@ -8,7 +8,8 @@ import { toast } from "sonner";
 import { AlertTriangle, Copy, ExternalLink, Loader2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { assAzione } from "@/lib/assistenza";
-import { toastErrore } from "@/lib/errori";
+import { codiceErrore, toastErrore } from "@/lib/errori";
+import { CampiAccettazioneOpencore, mancaAccettazioneOpencore } from "./OpenCore";
 import { Modale } from "./ui";
 
 export { nuovaChiave, schedaDoppia, type SchedaEsistente } from "@/lib/scheda-doppia";
@@ -50,6 +51,10 @@ export function DialogoDuplica({ id, sigla, prodotto, operatore, onClose, onFatt
   const [doppia, setDoppia] = useState<{ es: SchedaEsistente; identica: boolean } | null>(null);
   const inviando = useRef(false);
   const chiave = useRef(nuovaChiave());
+  // 11/12/2026 (Christian, 63472): Mac con lavoro OpenCore → il server chiede i due controlli dell'accettazione; si chiedono qui
+  const [oc, setOc] = useState<{ identica: boolean; forza: boolean } | null>(null);
+  const [ocProvata, setOcProvata] = useState<boolean | null>(null);
+  const [ocDati, setOcDati] = useState<boolean | null>(null);
   async function duplica(identica: boolean, forza = false) {
     if (inviando.current) return;
     if (!operatore) { chiediOperatore(); return; }
@@ -57,13 +62,29 @@ export function DialogoDuplica({ id, sigla, prodotto, operatore, onClose, onFatt
     setBusy(true);
     try {
       const n = await assAzione(id, "duplica", { operatore, stesso_dispositivo: identica, identica, chiave_idempotenza: `${chiave.current}-${identica ? "i" : "n"}`,
-        ...(forza ? { forza_duplicato: true } : {}) });
+        ...(forza ? { forza_duplicato: true } : {}),
+        ...(oc ? { opencore_password_provata: ocProvata === true, ...(ocDati === null ? {} : { opencore_dati_conservare: ocDati }) } : {}) });
       toast.success(`Nuova scheda ${n.sigla}: ${identica ? "correggi quello che serve" : "compila prodotto, seriale e difetto"}`);
       onFatta(n);
     } catch (e) {
       const es = schedaDoppia(e);
-      if (es) setDoppia({ es, identica }); else toastErrore(e);
+      if (es) setDoppia({ es, identica });
+      else if (codiceErrore(e) === "opencore_accettazione") {
+        setOc({ identica, forza });
+        toast.error("Mac con OpenCore: spunta «password provata davanti al cliente» e scegli se conservare i dati, poi crea la scheda", { duration: 9000 });
+      } else toastErrore(e);
     } finally { inviando.current = false; setBusy(false); }
+  }
+  if (oc && !doppia) {
+    const manca = mancaAccettazioneOpencore(ocProvata, ocDati);
+    return (
+      <Modale titolo={`Duplica la scheda ${sigla}: controlli OpenCore`} onClose={onClose}
+        piedi={<><Button variant="outline" onClick={onClose} disabled={busy}>Annulla (non creare niente)</Button>
+          <Button disabled={busy || manca.length > 0} onClick={() => duplica(oc.identica, oc.forza)}>
+            {busy ? <Loader2 className="animate-spin" /> : <Copy />}Crea la scheda</Button></>}>
+        <CampiAccettazioneOpencore provata={ocProvata} dati={ocDati} onProvata={setOcProvata} onDati={setOcDati} evidenzia disabled={busy} />
+      </Modale>
+    );
   }
   if (doppia) return <DialogoSchedaDoppia esistente={doppia.es} busy={busy} onClose={onClose} onApri={onApri} onCreaComunque={() => duplica(doppia.identica, true)} />;
   return (
