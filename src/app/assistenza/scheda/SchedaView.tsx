@@ -438,6 +438,18 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
       if (!r.agente_attivo) window.open(tipo === "etichetta" ? assEtichettaUrl(s.id) : tipo === "etichetta_accessori" ? assEtichettaUrl(s.id).replace("/etichetta.pdf", "/etichetta-accessori.pdf") : tipo === "etichetta_conto_vendita" ? assEtichettaUrl(s.id).replace("/etichetta.pdf", "/etichetta-conto-vendita.pdf") : assDocUrl(s.id, tipo === "riconsegna" ? "riconsegna" : "auto"), "_blank");
     } catch (e) { toastErrore(e); }
   }
+  // 30/11/2026 (Christian): «📦 Impacchettato» si segna (o si toglie) con un clic, salvato subito con chi e quando.
+  // 11/12/2026 (Christian, 63626): il pulsante sta nella CHIUSURA («Documenti, pagamento e spedizioni»), accanto a Pagato e
+  // Corriere, perché è una condizione del pronto e del consuntivo di pagamento; prima era nascosto nella sezione Cliente
+  async function cambiaImpacchettato() {
+    if (!s) return;
+    if (!operatore) { chiediOperatore(); return; }
+    try {
+      const n = await assModifica(s.id, { impacchettato: !s.impacchettato, operatore });
+      setS(n); onCambiata();
+      toast.success(s.impacchettato ? "Tolto «impacchettato»" : "📦 Segnato: impacchettato");
+    } catch (e) { toastErrore(e); }
+  }
   async function vendi(tipo: "fattura" | "proforma") {
     // 17/11/2026 (63447): con un pro forma/ordine collegato e aperto la fattura nasce convertendo QUEL documento
     const doc = tipo === "fattura" && s ? documentoDaConvertire(s) : null;
@@ -1038,7 +1050,8 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
               if (!(await conferma({ titolo: "Pagamento anticipato", testo: `Chiedere ORA il pagamento di ${eur(s.saldo)} con ${cosa}? Parte una mail con il documento, IBAN e causale, e un WhatsApp.`, ok: "Chiedi il pagamento" }))) return;
               await azione("pagamento-anticipato", { documento }, `Richiesta di pagamento anticipato di ${eur(s.saldo)} inviata`);
             }}
-            onVendi={vendi} onPagato={() => setDlg({ k: "pagato" })} onCorriere={() => setDlg({ k: "corriere" })} />
+            onVendi={vendi} onPagato={() => setDlg({ k: "pagato" })} onCorriere={() => setDlg({ k: "corriere" })}
+            onImpacchettato={cambiaImpacchettato} />
           </Piega>
         </div>
           </div>
@@ -1251,17 +1264,6 @@ function RiferimentiScheda({ s, v, set, ro, operatore, onApri, onCambiata, salva
     } catch (e) { toastErrore(e); } finally { pacInvio.current = false; }
   }
   const pacco = s.collegamenti?.combinata || [];
-  // 30/11/2026 (Christian): «📦 Impacchettato» si segna (o si toglie) con un clic, salvato subito con chi e quando
-  const [impBusy, setImpBusy] = useState(false);
-  async function cambiaImpacchettato() {
-    if (!operatore) { chiediOperatore(); return; }
-    setImpBusy(true);
-    try {
-      await assModifica(s.id, { impacchettato: !s.impacchettato, operatore });
-      toast.success(s.impacchettato ? "Tolto «impacchettato»" : "📦 Segnato: impacchettato");
-      onCambiata();
-    } catch (e) { toastErrore(e); } finally { setImpBusy(false); }
-  }
   return (
     <div className="space-y-2 rounded-lg border p-2.5 text-sm">
       <div className="flex flex-wrap items-center gap-2">
@@ -1269,10 +1271,7 @@ function RiferimentiScheda({ s, v, set, ro, operatore, onApri, onCambiata, salva
           <button type="button" title="Copia il codice" onClick={() => navigator.clipboard?.writeText(comb).then(() => toast.success("Codice copiato"))}><Copy className="size-3" /></button></span>
           : <span className="text-xs text-muted-foreground">Nessuna spedizione combinata</span>}
         {voci.map(([k, x]) => <span key={k} className="text-xs"><span className="text-muted-foreground">{k}:</span> <b>{x}</b></span>)}
-        {s.impacchettato && <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100" data-testid="scheda-impacchettato">📦 IMPACCHETTATO{s.impacchettato_da ? ` · ${s.impacchettato_da}` : ""}{s.impacchettato_il ? ` · ${new Date(s.impacchettato_il).toLocaleDateString("it-IT")}` : ""}</span>}
         <span className="ml-auto flex gap-1">
-          {!ro && <Button size="xs" variant={s.impacchettato ? "ghost" : "outline"} disabled={impBusy} onClick={cambiaImpacchettato}
-            title="Dispositivo già reimpacchettato e pronto per la spedizione (anche se non ha ancora pagato o manca l'etichetta)">{s.impacchettato ? "Togli «impacchettato»" : "📦 Impacchettato"}</Button>}
           {!ro && !comb && <Button size="xs" variant="outline" onClick={creaCodice} title="Più dispositivi nello stesso pacco: crea il codice (iniziali + numero di questa scheda)">📦 Spedizione combinata</Button>}
           {!ro && comb && <Button size="xs" variant="outline" onClick={altraNelPacco}><Plus />Altre schede nello stesso pacco…</Button>}
           {!ro && <Button size="xs" variant="ghost" onClick={() => setModifica((x) => !x)}>{modifica ? "Chiudi" : "Modifica"}</Button>}

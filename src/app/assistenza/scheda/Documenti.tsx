@@ -7,23 +7,27 @@ import { chiediTesto, conferma } from "@/components/Conferma";
 import { useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { CheckCircle2, FileText, Receipt, Send, ShoppingCart, Trash2, Truck, Wallet } from "lucide-react";
+import { CheckCircle2, FileText, Package, Receipt, Send, ShoppingCart, Trash2, Truck, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toastErrore } from "@/lib/errori";
 import { fattElimina } from "@/lib/api";
 import { assAzione, eur, type FatturaCollegata, type Scheda } from "@/lib/assistenza";
 import { Pill, Sezione } from "./ui";
 
-export function Documenti({ s, ro, busy, onScontrino, onAcconto, onRichiediAcconto, onPagamentoAnticipato, onVendi, onPagato, onCorriere, onFatturaEliminata }: {
+export function Documenti({ s, ro, busy, onScontrino, onAcconto, onRichiediAcconto, onPagamentoAnticipato, onVendi, onPagato, onCorriere, onImpacchettato, onFatturaEliminata }: {
   s: Scheda; ro: boolean; busy: boolean; onScontrino: () => void; onAcconto: () => void; onRichiediAcconto: () => void;
   onPagamentoAnticipato?: (documento: "proforma" | "fattura") => void;
   onVendi: (t: "fattura" | "proforma") => void; onPagato: () => void; onCorriere: () => void;
+  /** 11/12/2026 (Christian, 63626): «📦 Impacchettato» sta qui, con pronto, pagamento e corriere (prima era nella sezione Cliente) */
+  onImpacchettato?: () => void;
   /** 26/10/2026 (63197): la bozza di fattura (mai numerata) si elimina dalla scheda */
   onFatturaEliminata?: () => void;
 }) {
   // 14/10/2026: ultima richiesta d'acconto mandata al cliente (mail + WhatsApp)
   const rich = (s.fasi as Record<string, { il?: string; importo?: number } | undefined> | undefined)?.richiesta_acconto;
   const c = s.collegamenti || {};
+  // 11/12/2026: pronto (o riparazione finita) da SPEDIRE e non ancora nel pacco → il pulsante si evidenzia
+  const daImpacchettare = !s.impacchettato && s.consegna_modo === "spedizione" && (s.stato === "pronto" || s.riparazione_stato === "finita") && s.stato !== "consegnato";
   return (
     <Sezione titolo="Documenti, pagamento e spedizioni" icona={<Wallet />}
       sottotitolo={s.pagata ? <Pill tono="verde"><CheckCircle2 className="size-3" />pagata</Pill> : s.saldo > 0 ? <Pill tono="ambra">saldo {eur(s.saldo)}</Pill> : null}>
@@ -37,8 +41,18 @@ export function Documenti({ s, ro, busy, onScontrino, onAcconto, onRichiediAccon
             <Button variant="outline" disabled={!!s.documento_id || busy} onClick={() => onVendi("proforma")} title="Pro forma per il pagamento con bonifico (poi «Converti in fattura»)"><FileText />Pro forma</Button>
             <Button variant={s.stato === "pronto" && !s.pagata ? "default" : "outline"} disabled={busy || s.pagata} onClick={onPagato} title="Pagamento arrivato (bonifico, PayPal, contanti, POS)"><CheckCircle2 />Pagato</Button>
             <Button variant="outline" onClick={onCorriere}><Truck />Corriere</Button>
+            {onImpacchettato && <Button variant={daImpacchettare ? "default" : "outline"} disabled={busy} onClick={onImpacchettato} data-testid="documenti-impacchettato"
+              title={s.impacchettato ? "Il dispositivo NON è più nel pacco: togli il segno" : "Dispositivo già reimpacchettato e pronto per la spedizione (anche se non ha ancora pagato o manca l'etichetta)"}>
+              <Package />{s.impacchettato ? "Togli «impacchettato»" : "Impacchettato"}</Button>}
           </div>
         )}
+        {s.impacchettato && (
+          <div className="rounded-lg border border-emerald-400 bg-emerald-50 px-2.5 py-1.5 text-sm font-semibold text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100" data-testid="scheda-impacchettato">
+            📦 IMPACCHETTATO{s.impacchettato_da ? ` · ${s.impacchettato_da}` : ""}{s.impacchettato_il ? ` · ${new Date(s.impacchettato_il).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" })}` : ""}
+          </div>)}
+        {!ro && daImpacchettare && (
+          <p className="rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1.5 text-xs text-indigo-950 dark:bg-indigo-950/40 dark:text-indigo-50">
+            📦 Da spedire: quando il dispositivo è nel pacco (imballato bene, con gli accessori) premi «Impacchettato».</p>)}
         {!ro && !s.pagata && s.saldo > 0 && <VerificaPagamento s={s} />}
         {/* 27/10/2026 (Christian, Tecnoservice 63163): il cliente paga SUBITO, in qualsiasi stato, per far partire il dispositivo
             appena pronto. Riquadro a parte (nella griglia i pulsanti si sovrapponevano e non si leggevano) */}
