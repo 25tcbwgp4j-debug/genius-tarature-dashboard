@@ -36,6 +36,7 @@ import { toastErrore } from "@/lib/errori";
 import Link from "next/link";
 import { ivaMargine } from "@/app/fatturazione/util";
 import { puoAggiornare } from "@/lib/polling";   // 17/11/2026 DIGITALE-61: niente polling a scheda nascosta o di notte senza attività
+import { useChiaveIncasso } from "@/lib/useChiaveIncasso";   // 13/12/2026 (esame integrale, lotto 1 punto 1): chiave anti-doppione
 import {
   fetchAPI, cassaAnnulla, cassaGiornata, cassaRecupero, docDettaglio, docRitira, cassaFattura, cassaRiprova, cassaScontrini, cassaScontrino, magPerCodice, magProdotti, proformaSessioneStato,
   type PagamentoScontrino, type Prodotto, type RigaCassa, type Scontrino, PLU_RT_NOMI,
@@ -141,11 +142,17 @@ export default function CassaPage() {
       setAttScelta("apple");
     }).catch((e: Error) => toast.error("Scheda non caricata: " + e.message));
   }, []);
-  const collegaScheda = async (campi: Record<string, string>) => {
-    if (!scheda) return;
+  // 13/12/2026 (esame integrale, lotto 1 punto 2): il collegamento alla scheda lo scrive il gestionale nella stessa richiesta
+  // (risposta «scheda_collegata»). Questa seconda chiamata resta solo se il gestionale è quello di prima (risposta senza
+  // «scheda_collegata») o se il suo collegamento non è riuscito: /collega è idempotente, non crea doppioni.
+  const collegaScheda = async (campi: Record<string, string>, esito?: { ok: boolean; errore?: string }) => {
+    if (!scheda || esito?.ok) return;
     try { await fetchAPI(`/api/assistenza/schede/${scheda.id}/collega`, { method: "POST", body: JSON.stringify({ ...campi, operatore }) }); }
-    catch (e) { toast.error(`Documento emesso ma non collegato alla scheda ${scheda.sigla}: ${(e as Error).message}`); }
+    catch (e) { toast.error(`Documento emesso ma non collegato alla scheda ${scheda.sigla}: ${esito?.errore || (e as Error).message}`); }
   };
+  // 13/12/2026 (esame integrale, lotto 1 punto 1): una chiave per documento; si rinnova solo dopo un documento riuscito
+  const idemScontrino = useChiaveIncasso();
+  const idemFattura = useChiaveIncasso();
 
   useEffect(() => {
     const ids = (new URLSearchParams(window.location.search).get("bonifici") || "").split(",").filter(Boolean);
@@ -279,15 +286,16 @@ export default function CassaPage() {
     try {
       const sc = await cassaScontrino({ righe: carrello, pagamenti, operatore,
                              ...(sessione ? { session_id: sessione.id } : {}), ...(ordine ? { documento_id: ordine.id } : {}),
-                             ...(scheda ? { scheda_id: scheda.id } : {}),
-                             ...(!sessione && !ordine && attScelta ? { attivita: attScelta } : {}) });
+                             ...(scheda ? { scheda_id: scheda.id, ...(scheda.acconto ? { acconto_scheda: scheda.acconto } : {}) } : {}),
+                             ...(!sessione && !ordine && attScelta ? { attivita: attScelta } : {}) }, idemScontrino.chiave);
+      idemScontrino.rinnova();
       esito = { id: sc.id, descrizione: `Scontrino ${eur(tot)}${ordine ? ` (ordine ${ordine.sigla})` : ""} — ${carrello.map((r) => r.descrizione).join(", ")}`.slice(0, 280) };
       toast.success(`Scontrino da ${eur(tot)} inviato alla cassa (${come} · ${operatore})${sc.resto ? ` — RESTO ${eur(sc.resto)}` : ""}`, { duration: sc.resto ? 15000 : 5000 });
       // 18/10/2026: cosa resta in magazzino degli articoli appena venduti (anche su Telegram)
       (sc.avvisi_scorta || []).forEach((a) => toast.warning(`📦 ${a.testo}`, { duration: 12000 }));
       setCarrello([]); ricarica(); setRiemissione(null);
       if (scheda) {
-        await collegaScheda({ scontrino_id: sc.id, ...(scheda.acconto ? { acconto: String(scheda.acconto) } : {}) });
+        await collegaScheda({ scontrino_id: sc.id, ...(scheda.acconto ? { acconto: String(scheda.acconto) } : {}) }, sc.scheda_collegata);
         // 26/10/2026 (63178): pagina ricaricata davvero (con router.push si restava sulla cassa o sulla scheda vecchia)
         toast.success(`Scheda ${scheda.sigla}: pagata con lo scontrino, torno alla scheda`);
         window.location.assign(`/assistenza?id=${scheda.id}`); return esito;
@@ -308,10 +316,12 @@ export default function CassaPage() {
     if (!operatore) { toast.error("Scegli prima l'operatore (CHR · VALE · DUMY · MARTINA · ALTRO)"); return; }
     setBusy("fattura");
     try {
-      const f = await cassaFattura({ righe: carrello, operatore, ...(attScelta ? { attivita: attScelta } : {}) });
+      const f = await cassaFattura({ righe: carrello, operatore, ...(attScelta ? { attivita: attScelta } : {}), ...(scheda ? { scheda_id: scheda.id } : {}) },
+                                   idemFattura.chiave);
+      idemFattura.rinnova();
       toast.success("Bozza di fattura creata: completa il cliente e inviala allo SdI");
       setCarrello([]);
-      if (scheda) await collegaScheda({ fattura_id: f.id });
+      if (scheda) await collegaScheda({ fattura_id: f.id }, f.scheda_collegata);
       router.push(`/fatturazione?id=${f.id}`);
     } catch (e) { toastErrore(e); } finally { setBusy(""); }
   }

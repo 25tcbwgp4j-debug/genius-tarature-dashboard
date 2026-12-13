@@ -1653,12 +1653,30 @@ export interface AvvisoScorta { prodotto_id: string; descrizione: string; codice
  * fattura emessa il pop-up globale (DopoBonifico) fa subito un controllo rapido, invece di aspettare il giro del minuto. */
 export const EVENTO_DOCUMENTO_EMESSO = 'documento:emesso';
 function avvisaDocumentoEmesso() { if (typeof window !== 'undefined') window.dispatchEvent(new Event(EVENTO_DOCUMENTO_EMESSO)); }
+/** 13/12/2026 (esame integrale, lotto 1 punto 2): esito del collegamento alla scheda fatto dal gestionale nella stessa
+ *  richiesta. Assente = gestionale di prima (la dashboard collega lei con /collega). */
+export interface SchedaCollegata { ok: boolean; errore?: string; acconto?: number }
+/** 13/12/2026 (esame integrale, lotto 1 punto 1): `chiave` = chiave anti-doppione del carrello (lib/idempotenza): la stessa
+ *  richiesta ripetuta (doppio clic, rete, «riprova» dopo il timeout) dà lo stesso scontrino, mai un secondo. `acconto_scheda`
+ *  = importo dello scontrino d'acconto della scheda. */
 export async function cassaScontrino(body: { righe: RigaCassa[]; pagamenti: PagamentoScontrino[]; codice_lotteria?: string; pos_incasso_id?: string; operatore: string; session_id?: string; attivita?: string; scheda_id?: string;
-  /** incasso di un ordine cliente (/cassa?ordine=…): lo scontrino diventa acconto/saldo dell'ordine */ documento_id?: string }): Promise<Scontrino & { ordine?: { id: string; sigla: string }; avvisi_scorta?: AvvisoScorta[] }> {
-  const r = await fetchAPI('/api/cassa/scontrini', { method: 'POST', body: JSON.stringify(body) });
+  acconto_scheda?: number;
+  /** incasso di un ordine cliente (/cassa?ordine=…): lo scontrino diventa acconto/saldo dell'ordine */ documento_id?: string },
+  chiave?: string): Promise<Scontrino & { ordine?: { id: string; sigla: string }; avvisi_scorta?: AvvisoScorta[]; scheda_collegata?: SchedaCollegata }> {
+  const r = await fetchAPI('/api/cassa/scontrini', { method: 'POST', body: JSON.stringify(body), timeoutMs: CASSA_INVIO_TIMEOUT_MS,
+    headers: headerIdempotenza(chiave, `sc-${varianteCarrello(body.righe, body.pagamenti)}`) });
   avvisaDocumentoEmesso();
   return r;
 }
+/** Impronta corta del carrello per la chiave anti-doppione: stesso carrello e stessi pagamenti = stessa chiave. */
+function varianteCarrello(righe: RigaCassa[], pagamenti?: { modalita: string; importo?: number; pos_incasso_id?: string }[]): string {
+  const t = JSON.stringify([righe.map((r) => [r.descrizione, r.quantita, r.prezzo, r.sconto || 0]),
+    (pagamenti || []).map((p) => [p.modalita, p.importo ?? 0, p.pos_incasso_id || ""])]);
+  let h = 0;
+  for (let i = 0; i < t.length; i++) h = (Math.imul(31, h) + t.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+const CASSA_INVIO_TIMEOUT_MS = 30_000;
 export async function cassaScontrini(giorno = '', attivita = '') { return fetchAPI(`/api/cassa/scontrini?giorno=${giorno}&attivita=${attivita}`); }
 export async function cassaAnnulla(id: string) { return fetchAPI(`/api/cassa/scontrini/${id}/annulla`, { method: 'POST' }); }
 /** Reso (anche parziale) o annullo di uno scontrino GIÀ EMESSO: nasce un documento negativo nella cassa di oggi. */
@@ -1666,8 +1684,10 @@ export async function cassaStornoScontrino(id: string, body: { tipo: 'reso' | 'a
   return fetchAPI(`/api/cassa/scontrini/${id}/storno`, { method: 'POST', body: JSON.stringify(body) });
 }
 export async function cassaRiprova(id: string) { return fetchAPI(`/api/cassa/scontrini/${id}/riprova`, { method: 'POST' }); }
-export async function cassaFattura(body: { righe: RigaCassa[]; pagamenti?: { modalita: string }[]; pagata?: boolean; operatore: string; attivita?: string }): Promise<Fattura> {
-  return fetchAPI('/api/cassa/fattura', { method: 'POST', body: JSON.stringify(body) });
+export async function cassaFattura(body: { righe: RigaCassa[]; pagamenti?: { modalita: string }[]; pagata?: boolean; operatore: string; attivita?: string; scheda_id?: string },
+  chiave?: string): Promise<Fattura & { scheda_collegata?: SchedaCollegata }> {
+  return fetchAPI('/api/cassa/fattura', { method: 'POST', body: JSON.stringify(body), timeoutMs: CASSA_INVIO_TIMEOUT_MS,
+    headers: headerIdempotenza(chiave, `ft-${varianteCarrello(body.righe)}`) });
 }
 
 // === CASSA DEL GIORNO (ex Excel BASE CASSA) — 30/09/2026 ===
