@@ -1,5 +1,5 @@
 // SCHEDE DI ASSISTENZA Apple (ex FileMaker) — client delle API /api/assistenza (02/10/2026).
-import { fetchAPI } from "@/lib/api";
+import { fetchAPI, type ApiError } from "@/lib/api";
 import type { EstimateLine } from "@/lib/assistenza-preventivo";
 import type { CoperturaScheda, DifettoApple, GsxDispositivo } from "@/lib/gsx";
 
@@ -262,10 +262,27 @@ export const assConfermaModello = (id: string, b: { operatore: string; hw_model:
   fetchAPI(`/api/assistenza/schede/${id}/conferma-modello`, j(b));
 export const assMacInLavorazione = (): Promise<{ schede: MacInLavorazione[] }> => fetchAPI("/api/assistenza/mac-in-lavorazione", { timeoutMs: 20_000 }, false);
 export const assCrea = (b: Record<string, unknown>): Promise<Scheda & { esiti: Record<string, unknown> }> => fetchAPI("/api/assistenza/schede", j(b));
-export const assModifica = (id: string, b: Record<string, unknown>): Promise<Scheda> => fetchAPI(`/api/assistenza/schede/${id}`, { method: "PATCH", body: JSON.stringify(b) });
+/** 13/12/2026 (esame integrale, lotto 1 punto 13, D7): scheda già pagata o fatturata. L'operatore riceve il rifiuto
+ *  (403 «scheda_pagata», con l'invito a usare «Duplica scheda»); il titolare riceve 409 «motivo_modifica_scheda_pagata»:
+ *  qui si chiede il motivo e si riprova la stessa richiesta con `motivo_modifica` (resta negli eventi della scheda). */
+async function conMotivoSchedaPagata<T>(b: Record<string, unknown>, invia: (b: Record<string, unknown>) => Promise<T>): Promise<T> {
+  try {
+    return await invia(b);
+  } catch (e) {
+    const err = e as ApiError;
+    if (err.status !== 409 || err.detail?.codice !== "motivo_modifica_scheda_pagata" || b.motivo_modifica || typeof window === "undefined") throw e;
+    const { chiediTesto } = await import("@/components/Conferma");
+    const motivo = await chiediTesto({ titolo: "Scheda già pagata o fatturata", testo: err.message, etichetta: "Motivo della modifica",
+      ok: "Modifica lo stesso", pericolo: true, obbligatorio: true });
+    if (motivo === null) throw e;
+    return invia({ ...b, motivo_modifica: motivo.trim() });
+  }
+}
+export const assModifica = (id: string, b: Record<string, unknown>): Promise<Scheda> =>
+  conMotivoSchedaPagata(b, (x) => fetchAPI(`/api/assistenza/schede/${id}`, { method: "PATCH", body: JSON.stringify(x) }));
 // 15/11/2026: `headers` per le azioni che ne hanno bisogno (Idempotency-Key degli incassi); X-Scheda-Versione la mette fetchAPI
 export const assAzione = (id: string, azione: string, b: Record<string, unknown>, headers?: Record<string, string>) =>
-  fetchAPI(`/api/assistenza/schede/${id}/${azione}`, { ...j(b), ...(headers ? { headers } : {}) });
+  conMotivoSchedaPagata(b, (x) => fetchAPI(`/api/assistenza/schede/${id}/${azione}`, { ...j(x), ...(headers ? { headers } : {}) }));
 /** 15/11/2026 (piano 0.2, caso 63407): cosa blocca o va controllato prima del PRONTO (dialogo). */
 export interface ProntoControlli {
   blocchi: { codice: "richiudere" | "riparazione" | "conferma" | "stato" | "attesa_cliente" | "notifica_blocco" | "divergenza" | "importo"; testo: string }[];
