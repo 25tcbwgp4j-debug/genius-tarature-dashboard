@@ -1683,7 +1683,11 @@ export async function cassaAnnulla(id: string) { return fetchAPI(`/api/cassa/sco
 export async function cassaStornoScontrino(id: string, body: { tipo: 'reso' | 'annullo'; righe?: { indice: number; quantita: number }[]; modalita?: string; motivo: string; numero_rt?: string; numero_originale?: string; operatore: string }): Promise<Scontrino> {
   return fetchAPI(`/api/cassa/scontrini/${id}/storno`, { method: 'POST', body: JSON.stringify(body) });
 }
-export async function cassaRiprova(id: string) { return fetchAPI(`/api/cassa/scontrini/${id}/riprova`, { method: 'POST' }); }
+/** 13/12/2026 (lotto 1 punto 4): «Riprova» chiede operatore e conferma di chi ha guardato il registratore:
+ *  «non_stampato» = torna in coda; «stampato» (solo scontrino «da_verificare») = si registra emesso, col numero se letto. */
+export async function cassaRiprova(id: string, b: { operatore: string; conferma: "stampato" | "non_stampato"; numero_rt?: string }) {
+  return fetchAPI(`/api/cassa/scontrini/${id}/riprova`, { method: 'POST', body: JSON.stringify(b) });
+}
 export async function cassaFattura(body: { righe: RigaCassa[]; pagamenti?: { modalita: string }[]; pagata?: boolean; operatore: string; attivita?: string; scheda_id?: string },
   chiave?: string): Promise<Fattura & { scheda_collegata?: SchedaCollegata }> {
   return fetchAPI('/api/cassa/fattura', { method: 'POST', body: JSON.stringify(body), timeoutMs: CASSA_INVIO_TIMEOUT_MS,
@@ -1833,7 +1837,7 @@ export interface RigaDoc { descrizione: string; quantita: number; prezzo_ivato: 
 export interface PagamentoDoc { /** pagamento misto dello scontrino (03/10/2026) */ dettaglio?: { modalita: string; importo: number }[] | null;
   id: string; data: string; tipo: 'acconto' | 'saldo'; importo: number; modalita: string; certificato: 'scontrino' | 'fattura';
   scontrino_numero: string | null; fattura_id: string | null;
-  /** scontrino battuto dal registratore: da_stampare · in_stampa · emesso · simulato · errore */
+  /** scontrino battuto dal registratore: da_stampare · in_stampa · da_verificare (in stampa senza risposta) · emesso · simulato · errore */
   scontrino_id?: string | null; scontrino_stato?: string; scontrino_errore?: string | null; riferimento?: string | null; operatore?: string | null;
   /** fattura collegata ma non ancora pagata: non conta nel pagato dell'ordine */
   in_attesa?: boolean; fattura_numero?: string | null; fattura_stato?: string | null; fattura_tipo?: string | null;

@@ -33,6 +33,7 @@ import { AggiornaPrezzoMagazzino, prezzoDiversoDaMagazzino } from "@/components/
 import { DecInput, parseDec } from "@/components/DecInput";
 import { oggiRoma } from "@/lib/date";
 import { toastErrore } from "@/lib/errori";
+import { chiediTesto, conferma } from "@/components/Conferma";
 import Link from "next/link";
 import { ivaMargine } from "@/app/fatturazione/util";
 import { puoAggiornare } from "@/lib/polling";   // 17/11/2026 DIGITALE-61: niente polling a scheda nascosta o di notte senza attività
@@ -46,6 +47,7 @@ const eur = (v: number) => new Intl.NumberFormat("it-IT", { style: "currency", c
 const MOD: Record<string, string> = { ...NOMI_MODALITA, pos_sumup: "POS SumUp" };
 const STATO: Record<string, string> = {
   da_stampare: "in coda", in_stampa: "in stampa", emesso: "emesso", errore: "ERRORE", simulato: "simulato (non fiscale)", annullato: "annullato",
+  da_verificare: "DA VERIFICARE sul registratore",
 };
 
 /** 18/10/2026 (Christian): quando aggiungo un articolo allo scontrino mi devi dire se è l'ultimo, se ne restano 2
@@ -68,6 +70,23 @@ export default function CassaPage() {
   const [q, setQ] = useState("");
   const [trovati, setTrovati] = useState<Prodotto[]>([]);
   const [operatore, setOperatore] = useOperatore();
+  // 13/12/2026 (esame integrale, lotto 1 punto 4): prima «Riprova» rimetteva in coda senza chiedere nulla e, se il
+  // registratore aveva già stampato, usciva un secondo scontrino. Ora operatore + conferma, registrati dal gestionale.
+  async function riprovaScontrino(s: Scontrino, esito: "stampato" | "non_stampato") {
+    if (!operatore) { toast.error("Scegli prima l'operatore (CHR · VALE · DUMY · MARTINA · ALTRO)"); return; }
+    let numero_rt: string | undefined;
+    if (esito === "non_stampato") {
+      const ok = await conferma({ titolo: "Lo scontrino NON è uscito dal registratore?", pericolo: true, ok: "Confermo: non è uscito, rimetti in coda",
+        testo: `Controlla il registratore (e il rotolo) prima di confermare: se lo scontrino di ${eur(Number(s.totale))} è già uscito, rimetterlo in coda lo stampa due volte.` });
+      if (!ok) return;
+    } else {
+      const n = await chiediTesto({ titolo: "Lo scontrino è uscito dal registratore", ok: "Segna come emesso",
+        testo: "Scrivi il numero del documento stampato (ZZZZ-NNNN, es. 2362-0007) se lo leggi, altrimenti lascia vuoto.", etichetta: "Numero documento", obbligatorio: false });
+      if (n === null) return;
+      numero_rt = n.trim() || undefined;
+    }
+    try { await cassaRiprova(s.id, { operatore, conferma: esito, numero_rt }); await ricarica(); } catch (e) { toastErrore(e); }
+  }
   // attività dello scontrino (14/10/2026): se nessuno la sceglie qui, si riconosce dal CONTENUTO del carrello (righe di
   // taratura → Tarature, tutto il resto → Apple) e la decide il database; la scelta a mano vince sempre.
   const [attScelta, setAttScelta] = useState<Attivita | null>(null);
@@ -544,10 +563,12 @@ export default function CassaPage() {
                 </div>
                 {negativo && s.motivo && <div className="text-xs text-muted-foreground">Motivo: {s.motivo}</div>}
                 <div className="flex items-center justify-between text-xs">
-                  <span className={s.stato === "errore" ? "text-red-600" : s.stato === "simulato" ? "text-amber-600" : "text-muted-foreground"}>
+                  <span className={s.stato === "errore" || s.stato === "da_verificare" ? "text-red-600" : s.stato === "simulato" ? "text-amber-600" : "text-muted-foreground"}>
                     {doc === "recupero_credito" ? "RECUPERO CREDITO · " : ""}{STATO[s.stato] || s.stato} · {s.pagamenti.map((p) => `${MOD[p.modalita] || p.modalita}${s.pagamenti.length > 1 ? ` ${eur(p.importo)}` : ""}`).join(" + ")}{s.errore ? ` · ${s.errore}` : ""}</span>
                   <span className="flex gap-1">
-                    {(s.stato === "errore" || s.stato === "simulato") && <Button size="xs" variant="ghost" onClick={() => cassaRiprova(s.id).then(ricarica).catch(toastErrore)}><RotateCcw /> Riprova</Button>}
+                    {/* 13/12/2026 (esame integrale, lotto 1 punto 4): «Riprova» con operatore e conferma di chi guarda il registratore */}
+                    {["errore", "simulato", "da_verificare"].includes(s.stato) && <Button size="xs" variant="ghost" onClick={() => riprovaScontrino(s, "non_stampato")}><RotateCcw /> {s.stato === "da_verificare" ? "Non è uscito: riprova" : "Riprova"}</Button>}
+                    {s.stato === "da_verificare" && <Button size="xs" variant="ghost" onClick={() => riprovaScontrino(s, "stampato")}>È uscito</Button>}
                     {["da_stampare", "errore", "simulato"].includes(s.stato) && <Button size="xs" variant="ghost" onClick={() => { if (confirm("Annullare lo scontrino e rimettere in giacenza gli articoli?")) cassaAnnulla(s.id).then(ricarica).catch(toastErrore); }}>Annulla</Button>}
                     {doc === "vendita" && ["emesso", "in_stampa"].includes(s.stato) && <SpedisciDocumento link={{ scontrino_id: s.id }} soloPulsante />}
                     {stornabile && <Button size="xs" variant="ghost" className="text-red-600" title={s.giornata_aperta ? "Scontrino di oggi: annulla e riemetti (il reso si fa dopo la chiusura)" : "Reso (anche parziale) o annullo di uno scontrino già emesso"}

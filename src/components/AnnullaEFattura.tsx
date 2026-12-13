@@ -129,7 +129,10 @@ export function AnnullaEFattura({ scontrino, cliente: clienteIniziale, onClose, 
 
   async function riprovaAnnullo() {
     if (!st?.annullo_id) return;
-    try { await cassaRiprova(st.annullo_id); setSt({ ...st, stato: "in_attesa", errore: null }); onCambiato?.(); } catch (e) { toastErrore(e); }
+    // 13/12/2026 (esame integrale, lotto 1 punto 4): «Riprova» con operatore e conferma che il registratore non l'ha stampato
+    if (!operatore) { chiediOperatore(); return; }
+    if (!confirm("Il registratore NON ha stampato il documento di annullo? Controlla prima di confermare: se è uscito, rimetterlo in coda lo ristampa.")) return;
+    try { await cassaRiprova(st.annullo_id, { operatore, conferma: "non_stampato" }); setSt({ ...st, stato: "in_attesa", errore: null }); onCambiato?.(); } catch (e) { toastErrore(e); }
   }
   async function rinuncia() {
     if (!st?.annullo_id || !confirm("Rinunciare? Lo scontrino resta valido e la fattura non si fa.")) return;
