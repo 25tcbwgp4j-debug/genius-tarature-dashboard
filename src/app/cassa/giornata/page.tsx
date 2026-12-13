@@ -370,8 +370,9 @@ export default function CassaGiornataPage() {
     return salvaPrelievi(bozza.prelievi.filter((_, j) => j !== i));
   }
 
-  /** modForzata = «pos» quando il cliente ha appena pagato sul POS SumUp. */
-  function aggiungi(modForzata?: string) {
+  /** modForzata = «pos» quando il cliente ha appena pagato sul POS SumUp; posIncassoId = il pagamento verificato
+   *  (13/12/2026, esame integrale lotto 1 punto 10: il gestionale accetta POS/PayPal di oggi solo con questo, o dal titolare). */
+  function aggiungi(modForzata?: string, posIncassoId?: string) {
     if (!operatore) { toast.error("Scegli prima l'operatore (CHR · VALE · DUMY · MARTINA · ALTRO)"); return; }
     const imp = parseDec(nuova.importo);
     if (imp === null || Number.isNaN(imp) || imp === 0) { toast.error("Inserisci l'importo (es. 25 o 12,50)"); return; }
@@ -383,7 +384,7 @@ export default function CassaGiornataPage() {
     }
     return azione("riga", async () => {
       applica(await cassaGiornataRiga({ giorno, tipo: nuova.tipo, numero: nuova.numero, descrizione: nuova.descrizione, modello: nuova.modello,
-        prodotto_id: nuova.prodotto_id, [mod]: imp, operatore }));
+        prodotto_id: nuova.prodotto_id, [mod]: imp, operatore, ...(posIncassoId ? { pos_incasso_id: posIncassoId } : {}) }));
       const n = Number(nuova.numero);
       setNuova({ ...RIGA_VUOTA, tipo: nuova.tipo, modalita: nuova.modalita, numero: nuova.tipo === "scontrino" && n ? String(n + 1) : "" });
     });
@@ -760,7 +761,7 @@ export default function CassaGiornataPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs text-muted-foreground">oppure incassa con POS / PayPal (la riga si aggiunge da sola a pagamento verificato):</span>
                     <PagaPos importo={imp && imp > 0 ? imp : 0} descrizione={(nuova.descrizione || "GENIUS LAB").slice(0, 100)} rifTipo="cassa_riga"
-                      disabled={!!busy || !operatore} generico paypal onPagato={(p) => aggiungi(p.metodo === "paypal" ? "paypal" : "pos")} />
+                      disabled={!!busy || !operatore} generico paypal onPagato={(p) => aggiungi(p.metodo === "paypal" ? "paypal" : "pos", p.id)} />
                   </div>
                 );
               })()}
