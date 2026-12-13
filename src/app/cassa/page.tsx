@@ -269,7 +269,7 @@ export default function CassaPage() {
                       plu_rt: p.plu_rt ?? null, prezzo_magazzino: Number(p.prezzo), ...reg }];
     });
     setQ(""); setTrovati([]);
-  }, [carrello]);
+  }, [carrello, setSceltaPezzo]);
   const scansiona = useCallback(async (codice: string) => {
     try { aggiungi(await magPerCodice(codice)); } catch (e) { toast.error((e as Error).message); }
   }, [aggiungi]);
