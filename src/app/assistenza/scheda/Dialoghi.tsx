@@ -13,7 +13,7 @@ import { accessoriDaRiconsegnare, assAnteprimaMail, assAzione, assProntoControll
 import { blocchi, ipotesiDelBlocco, isActive, num, parseEstimate, rowTotal, type EstimateLine } from "@/lib/assistenza-preventivo";
 import { copia } from "./Comunicazioni";
 import { Campo, Modale, Pill, Scelta, area, campo } from "./ui";
-import { conferma } from "@/components/Conferma";
+import { chiediTesto, conferma } from "@/components/Conferma";
 import { chiediOperatore } from "@/components/Operatore";
 
 // ---------------------------------------------------------------------------
@@ -800,11 +800,19 @@ export function DialogoCorriere({ s, operatore, iniziale = "riconsegna", onClose
     if (!inProva && !(await conferma({ titolo: `Etichetta ${corriere} vera`, testo: `Creare l'etichetta ${corriere} VERA (costo sul conto ${corriere})${conRitiro ? " e prenotare il corriere" : ""}?`, ok: "Crea l'etichetta" }))) return;
     // 14/10/2026: riconsegna di una scheda non ancora pagata → il backend la ferma; qui si chiede conferma esplicita
     const nonPagata = dir === "riconsegna" && !inProva && !s.pagata && s.saldo > 0 && !pagaFineMese(s);
-    if (nonPagata && !(await conferma({ titolo: "Non ancora pagata", testo: `Risulta ancora da pagare ${eur(s.saldo)}.`, spunta: `Spedisco senza incasso (restano da pagare ${eur(s.saldo)})`, ok: "Spedisci lo stesso", pericolo: true }))) return;
+    // 13/12/2026 (esame integrale, lotto 1 punto 11): come la consegna al banco, senza pagamento la spedisce solo il titolare col motivo
+    let motivoForza: string | undefined;
+    if (nonPagata) {
+      const m = await chiediTesto({ titolo: "Non ancora pagata: spedire senza incasso?", pericolo: true, ok: "Spedisci lo stesso", obbligatorio: true,
+        testo: `Risulta ancora da pagare ${eur(s.saldo)}. Solo il titolare può spedire senza incasso: scrivi il motivo (resta nel registro della scheda).`,
+        etichetta: "Motivo" });
+      if (m === null) return;
+      motivoForza = m.trim();
+    }
     setBusy(true);
     try {
       const r = await assAzione(s.id, "spedizione", { operatore, corriere, direzione: dir, indirizzo: ind, giorno_ritiro: giorno || undefined, test: inProva,
-        prenota: dir === "riconsegna" ? prenotaDaNoi : undefined, stampa: inProva || dir === "ritiro" ? false : stampa, forza: nonPagata || undefined,
+        prenota: dir === "riconsegna" ? prenotaDaNoi : undefined, stampa: inProva || dir === "ritiro" ? false : stampa, forza: nonPagata || undefined, forza_motivo: motivoForza,
         invia_mail: avvisaMail, invia_wa: avvisaWa, ...(dir === "riconsegna" && accOk ? { accessori_confermati: true } : {}),
         ...(dir === "riconsegna" && !inProva ? { chiudi: parte === "oggi", partenza_il: parte === "dopo" && partenzaIl ? partenzaIl : undefined } : {}) });
       toast.success(`${r.corriere} ${r.test ? "(PROVA) " : ""}${r.tracking}${r.prn ? ` · ritiro ${r.prn}` : ""}${r.pickup_error ? ` · ERRORE ritiro: ${r.pickup_error}` : ""}` + (r.esito?.mail ? ` · mail ${r.esito.mail}` : "") + (r.esito?.whatsapp ? ` · WhatsApp ${r.esito.whatsapp}` : ""), { duration: 10000 });
