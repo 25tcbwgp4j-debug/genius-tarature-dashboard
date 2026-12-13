@@ -170,7 +170,7 @@ function Magazzino() {
   // 20/10/2026 (Christian): articolo con seriale (AirPods, mouse, tastiere, computer…) → nella stessa finestra, dopo la
   // quantità, si sparano i seriali di TUTTI i pezzi che entrano; e, se in giacenza ci sono pezzi ancora senza seriale,
   // anche i loro (obbligatori anche questi, Christian 20/10). Il cursore passa da solo al seriale successivo, poi a «Carica».
-  const [daCaricare, setDaCaricare] = useState<{ p: Prodotto; qta: string; conSeriale?: boolean; senza?: number; nuovi: string[]; vecchi: string[] } | null>(null);
+  const [daCaricare, setDaCaricare] = useState<{ p: Prodotto; qta: string; costo?: string; conSeriale?: boolean; senza?: number; nuovi: string[]; vecchi: string[] } | null>(null);
   const qtaCarico = daCaricare ? Math.max(0, Math.round(Number(daCaricare.qta.replace(",", ".")) || 0)) : 0;
   const serialiPieni = (v: string[], n: number) => v.slice(0, n).filter((x) => x?.trim()).length;
   /** cursore sul primo seriale vuoto (prima i pezzi nuovi, poi quelli in giacenza); finiti → pulsante «Carica» */
@@ -210,17 +210,21 @@ function Magazzino() {
       toast.error(`In giacenza ${senza === 1 ? "c'è 1 pezzo" : `ci sono ${senza} pezzi`} senza seriale: spara anche ${senza === 1 ? "il suo" : "i loro"} (${vecchi.length}/${senza})`);
       prossimoSeriale(); return;
     }
+    // 13/12/2026 (esame integrale, lotto 1 punto 12, D8): costo d'acquisto FACOLTATIVO, resta sul movimento di carico
+    const costo = daCaricare.costo?.trim() ? Number(daCaricare.costo.replace(",", ".")) : undefined;
+    if (costo !== undefined && (!Number.isFinite(costo) || costo < 0)) { toast.error("Costo d'acquisto non valido (es. 12,50) — oppure lascialo vuoto"); return; }
     setCaricando(true);
     try {
       if (daCaricare.conSeriale) {
-        const r = await magCaricoSeriali({ prodotto_id: daCaricare.p.id, nuovi: daCaricare.nuovi.slice(0, n).map((x) => x.trim()), in_giacenza: vecchi });
+        const r = await magCaricoSeriali({ prodotto_id: daCaricare.p.id, nuovi: daCaricare.nuovi.slice(0, n).map((x) => x.trim()), in_giacenza: vecchi,
+          ...(costo !== undefined ? { costo } : {}) });
         toast.success(`${daCaricare.p.descrizione}: +${r.nuovi} con seriale${r.in_giacenza ? `, ${r.in_giacenza} seriali dati ai pezzi in giacenza` : ""} → giacenza ${Number(r.giacenza)}`);
         if (conEtichette && n > 0) stampaEtichetta(daCaricare.p, n, `Etichette per i ${n} pezzi caricati`);
         setDaCaricare(null);
         carica();
         return;
       }
-      const r = await magMovimento(daCaricare.p.id, { tipo: "carico", quantita: n, causale: "Carico con scanner" });
+      const r = await magMovimento(daCaricare.p.id, { tipo: "carico", quantita: n, causale: "Carico con scanner", ...(costo !== undefined ? { costo } : {}) });
       toast.success(`${daCaricare.p.descrizione}: +${n} → giacenza ${r.giacenza}`);
       if (conEtichette) stampaEtichetta(daCaricare.p, n, `Etichette per i ${n} pezzi caricati`);
       setDaCaricare(null);
@@ -464,6 +468,12 @@ function Magazzino() {
                     if (e.key === "Escape") setDaCaricare(null);
                   }} />
               </label>
+              <label className="block space-y-1">
+                <div className="text-sm">Costo d&apos;acquisto unitario <span className="text-muted-foreground">(facoltativo{daCaricare.p.costo ? `, ultimo ${Number(daCaricare.p.costo).toLocaleString("it-IT", { minimumFractionDigits: 2 })} €` : ""})</span></div>
+                <Input inputMode="decimal" className="h-9" placeholder="es. 12,50" value={daCaricare.costo || ""}
+                  onChange={(e) => setDaCaricare({ ...daCaricare, costo: e.target.value })}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (daCaricare.conSeriale) prossimoSeriale(); else confermaCarico(); } }} />
+              </label>
               {daCaricare.conSeriale !== undefined && (
                 <label className="flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={!!daCaricare.conSeriale} onChange={(e) => setDaCaricare({ ...daCaricare, conSeriale: e.target.checked })} />
@@ -643,7 +653,7 @@ function Scheda({ p, nuovo, setNuovo, onClose, onSalvaNuovo, onCambiato, campo, 
   onCambiato: (p: Prodotto | null) => void; campo: string;
 }) {
   const [f, setF] = useState<Partial<Prodotto>>(p || {});
-  const [mov, setMov] = useState({ tipo: "carico", quantita: 1, causale: "" });
+  const [mov, setMov] = useState({ tipo: "carico", quantita: 1, causale: "", costo: "" });
   const [busy, setBusy] = useState("");
   // i numeri si scrivono come testo (virgola ammessa) e si convertono al salvataggio
   const NUMERICI = new Set<string>(["prezzo", "aliquota", "costo", "scorta_minima"]);
@@ -665,7 +675,11 @@ function Scheda({ p, nuovo, setNuovo, onClose, onSalvaNuovo, onCambiato, campo, 
     if (!mov.quantita && mov.tipo !== "inventario") { toast.error("Scrivi la quantità"); return; }
     setBusy("mov");
     try {
-      const r = await magMovimento(p.id, mov); toast.success(`Giacenza: ${r.giacenza}`);
+      // 13/12/2026 (lotto 1 punto 12, D8): costo d'acquisto facoltativo, solo sul carico (resta sul movimento)
+      const costo = mov.tipo === "carico" && mov.costo.trim() ? Number(mov.costo.replace(",", ".")) : undefined;
+      if (costo !== undefined && (!Number.isFinite(costo) || costo < 0)) { toast.error("Costo d'acquisto non valido (es. 12,50)"); return; }
+      const r = await magMovimento(p.id, { tipo: mov.tipo, quantita: mov.quantita, causale: mov.causale, ...(costo !== undefined ? { costo } : {}) });
+      toast.success(`Giacenza: ${r.giacenza}`);
       // 29/11/2026 (Christian): anche lo scarico/rettifica a mano avvisa quando si attraversa la scorta minima
       ((r.avvisi_scorta || []) as { testo: string }[]).forEach((a) => toast.warning(`📦 ${a.testo}`, { duration: 12000 }));
       onCambiato(p);
@@ -733,6 +747,8 @@ function Scheda({ p, nuovo, setNuovo, onClose, onSalvaNuovo, onCambiato, campo, 
                   <option value="carico">Carico (+)</option><option value="scarico">Scarico (−)</option><option value="rettifica">Rettifica (±)</option><option value="inventario">Inventario (= contati)</option></select>
                 <input type="number" className="h-8 w-20 rounded-md border border-input bg-background px-2 text-sm" value={mov.quantita} onChange={(e) => setMov({ ...mov, quantita: Number(e.target.value) })} />
                 <input className="h-8 flex-1 rounded-md border border-input bg-background px-2 text-sm" placeholder="Causale (fornitore, fattura…)" value={mov.causale} onChange={(e) => setMov({ ...mov, causale: e.target.value })} />
+                {mov.tipo === "carico" && <input inputMode="decimal" className="h-8 w-28 rounded-md border border-input bg-background px-2 text-sm" placeholder="Costo € (facolt.)"
+                  title="Costo d'acquisto unitario: facoltativo, resta sul movimento di carico" value={mov.costo} onChange={(e) => setMov({ ...mov, costo: e.target.value })} />}
                 <Button size="sm" onClick={movimento} disabled={!!busy}>{busy === "mov" ? <Loader2 className="animate-spin" /> : null}Registra</Button>
               </div>
             </Card>}

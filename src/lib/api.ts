@@ -1989,7 +1989,7 @@ export async function magStatoSeriali(prodotto_id: string): Promise<{ serializza
   return fetchAPI(`/api/magazzino/pezzi/stato/${prodotto_id}`);
 }
 /** 20/10/2026: carico dalla finestra dello scanner con i seriali di tutti i pezzi (nuovi = +1 ciascuno; in_giacenza = giacenza invariata) */
-export async function magCaricoSeriali(body: { prodotto_id: string; nuovi: string[]; in_giacenza: string[]; causale?: string }):
+export async function magCaricoSeriali(body: { prodotto_id: string; nuovi: string[]; in_giacenza: string[]; causale?: string; costo?: number }):
   Promise<{ ok: boolean; nuovi: number; in_giacenza: number; giacenza: number }> {
   return fetchAPI('/api/magazzino/pezzi/lotto', { method: 'POST', body: JSON.stringify(body) });
 }
