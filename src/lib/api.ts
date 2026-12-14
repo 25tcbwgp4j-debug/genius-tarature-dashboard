@@ -1508,6 +1508,19 @@ export async function incAzione(id: string, body: { azione: string; fattura_ids?
   Promise<{ incasso?: { esito?: string | null }; da_spedire?: DaSpedire | null; [k: string]: unknown }> {
   return fetchAPI(`/api/incassi/${id}/azione`, { method: 'POST', body: JSON.stringify(body) });
 }
+// 14/12/2026 (esame integrale Apple, punto C): POS SumUp e PayPal → fatture. Il giro automatico abbina solo i casi certi;
+// i dubbi (più candidati, somme di fine mese, centesimi, nome diverso) restano qui con le proposte, senza scrivere nulla.
+export interface PosPropostaFattura { tipo: 'fattura' | 'somma'; id: string; numero: string | null; data: string | null; cliente: string | null;
+  residuo: number; differenza?: number; incassi?: { id: string; fonte: IncFonte; data: string; importo: number }[] }
+export interface PosDaAbbinare { incasso: { id: string; fonte: IncFonte; codice: string; data: string; importo: number; ordinante: string | null;
+  causale: string | null }; motivo: string; proposte: PosPropostaFattura[] }
+export async function incPosDaAbbinare(): Promise<{ voci: PosDaAbbinare[] }> {
+  return fetchAPI('/api/incassi/pos-da-abbinare');
+}
+export async function incAbbinaPos(): Promise<{ abbinati: number; gia_nel_registro: number; da_abbinare: number;
+  esiti: { incasso_id: string; codice: string; esito: string; fattura?: string; motivo?: string }[] }> {
+  return fetchAPI('/api/incassi/abbina-pos', { method: 'POST' });
+}
 export async function incSessione(sessionId: string): Promise<{ incassi: { id: string; fonte: IncFonte; data: string; importo: number; ordinante: string | null; stato: string; esito: string | null }[]; da_spedire: DaSpedire | null }> {
   return fetchAPI(`/api/incassi/sessione/${sessionId}`);
 }

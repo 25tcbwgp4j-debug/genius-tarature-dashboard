@@ -20,6 +20,7 @@ import { dataIt, eur } from "./util";
 import { usePermessi } from "@/components/permessi";
 import { SceltaOperatore, useOperatore, chiediOperatore } from "@/components/Operatore";
 import { toastErrore } from "@/lib/errori";
+import { PosDaAbbinareLista } from "./PosDaAbbinare";
 
 const FONTI: { k: IncFonte; label: string; icon: typeof Banknote }[] = [
   { k: "banca", label: "Banca (bonifici)", icon: Banknote },
@@ -190,6 +191,9 @@ export function Incassi({ onClose, onApriFattura, onCambiato }: {
               </ul>
             </div>
           )}
+
+          {/* 14/12/2026 (punto C): POS e PayPal, abbinamento automatico dei certi e lista dei dubbi */}
+          <PosDaAbbinareLista onApriFattura={onApriFattura} onCambiato={() => { onCambiato(); carica(); }} />
 
           {loading && <div className="flex justify-center py-8"><Loader2 className="animate-spin" /></div>}
           {!loading && !lista.length && (
