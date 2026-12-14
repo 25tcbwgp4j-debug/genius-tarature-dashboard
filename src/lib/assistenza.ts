@@ -56,6 +56,8 @@ export interface Anagrafica { id: string; denominazione: string; piva?: string |
   pagamento_mensile?: boolean | null; dati?: { pagamento_mensile?: boolean | null } | null }
 export interface SchedaCliente extends Anagrafica { schede: { id: string; sigla: string; prodotto: string | null; modello: string | null; difetto: string | null; stato: string; created_at: string }[] }
 export interface Scheda extends SchedaBreve {
+  /** 14/12/2026 (D7): scheda chiusa o pagata → l'operatore corregge solo intestazione, telefono, email, seriale/IMEI e note */
+  blocco_d7?: { motivo: string; campi_modificabili: string[]; chiusa: boolean } | null;
   /** 11/11/2026: chi/quando ha scelto i dati · proposta dai testi (solo visiva) · nota per il cliente all'esito · ultimo stato riparazione */
   dati_cliente_il?: string | null; dati_cliente_da?: string | null; dati_cliente_chiesto_il?: string | null; dati_cliente_chiesto_da?: string | null; dati_cliente_proposta?: { valore: DatiCliente; motivo: string } | null;
   nota_cliente_esito?: string | null; riparazione_stato_da?: string | null;

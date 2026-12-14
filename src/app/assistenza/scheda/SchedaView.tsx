@@ -229,6 +229,12 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
   // Restano sempre disponibili fattura/pagamento/PDF/stampa/duplica (sono fuori da `ro`, come per gli operatori).
   const [riaperta, setRiaperta] = useState(false);
   const ro = s?.stato === "annullata" || (s?.stato === "consegnato" && (!admin || !riaperta));
+  // 14/12/2026 (D7, Christian): scheda chiusa o pagata → per gli operatori si correggono SOLO intestazione, telefono, email,
+  // seriale/IMEI e note; abbinamenti con fatture/scontrini, importi, stato e annullo sono bloccati (anche dal server, 409).
+  // Duplica, stampe e invii restano. Il titolare mantiene la sua eccezione (riapre la consegnata con «Riapri per modificare»).
+  const d7 = !admin && s?.blocco_d7 ? s.blocco_d7 : null;
+  const soloIntest = !!d7 && s?.stato === "consegnato";
+  const roIntest = ro && !soloIntest;
 
   // 17/11/2026 (Christian, 63448): «dopo il pagamento bisogna fare Cmd+R per far apparire la riconsegna».
   // La scheda si leggeva UNA volta all'apertura: se il pagamento arrivava da un'altra pagina o finestra (cassa, pro forma
@@ -414,7 +420,7 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
   // 03/11/2026: etichette dei dispositivi aggiuntivi (63300/1): una sola o, senza numero, tutte
   async function stampaAggiuntivo(n?: number) {
     if (!s) return;
-    if (sporca && !ro && !(await salva(true))) return;
+    if (sporca && !roIntest && !(await salva(true))) return;
     if (s.cliente_no_etichette && !(await conferma({ titolo: "Cliente senza etichette adesive", testo: `⚠️ ${s.cliente_no_etichette}\n\nProcedi comunque con la stampa dell'etichetta?`, ok: "Stampa lo stesso" }))) return;
     try {
       const r = await assAzione(s.id, "stampa", { tipo: "etichetta_aggiuntivo", n, copie: 1, conferma_no_etichette: !!s.cliente_no_etichette });
@@ -426,7 +432,7 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
   async function stampa(tipo: "accettazione" | "etichetta" | "etichetta_accessori" | "etichetta_conto_vendita" | "riconsegna") {
     if (!s) return;
     // 26/10/2026 (63228): prima si salva, altrimenti l'etichetta esce coi dati vecchi (es. «DA COMPILARE»)
-    if (sporca && !ro && !(await salva(true))) return;
+    if (sporca && !roIntest && !(await salva(true))) return;
     // 30/10/2026 (Christian, Archimedia/Zanella): cliente che non vuole etichette adesive → conferma esplicita
     // (05/12/2026: non per l'etichetta conto vendita, che è il cartellino del prezzo in vetrina senza dati del cliente)
     const etich = tipo === "etichetta" || tipo === "etichetta_accessori";
@@ -613,7 +619,7 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
           <span className="hidden min-w-0 truncate text-sm text-muted-foreground md:inline">{s.azienda || s.nominativo} · {s.modello || s.prodotto}</span>
           <div className="ml-auto flex flex-wrap items-center gap-1">
             <Button size="sm" variant="ghost" className="max-sm:hidden" onClick={ricarica} title="Ricarica" aria-label="Ricarica"><RefreshCw /></Button>
-            {!ro && <Button size="sm" disabled={!sporca} onClick={() => salva()} title="Ctrl/Cmd+S"><Save />Salva{sporca ? " *" : ""}</Button>}
+            {(!ro || soloIntest) && <Button size="sm" disabled={!sporca} onClick={() => salva()} title="Ctrl/Cmd+S"><Save />Salva{sporca ? " *" : ""}</Button>}
           </div>
         </div>
         {/* sul computer: operatore + pulsanti delle sezioni (clic = vai alla sezione) */}
@@ -645,6 +651,12 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
           <span className="text-xs opacity-80">{riaperta ? "Campi, «Cambia stato» e «Annulla» sono attivi: attenzione." : "Sola consultazione: fattura, pagamento, PDF e stampe restano disponibili."}</span>
           {admin && <Button size="sm" variant="outline" className="ml-auto" onClick={() => setRiaperta(!riaperta)}>{riaperta ? "Blocca di nuovo" : "Riapri per modificare"}</Button>}
           {!admin && <span className="ml-auto text-xs opacity-70">Solo il titolare può riaprirla.</span>}
+        </div>)}
+      {d7 && (
+        <div className="rounded-xl border-2 border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-100" data-testid="banner-d7">
+          <b>🔒 {d7.motivo.charAt(0).toUpperCase() + d7.motivo.slice(1)}</b>
+          <span className="ml-1 text-xs">· si correggono solo nome/azienda, referente, telefono, email, indirizzo, seriale/IMEI e note.
+            Abbinamenti con fatture e scontrini, importi, stato e annullo sono bloccati. Per un lavoro nuovo usa «Duplica».</span>
         </div>)}
       {/* 30/11/2026 (Christian, 63543): «impacchettato» deve saltare all'occhio in cima alla scheda, così nessuno fa
           reimpacchettare un dispositivo che è già nel pacco */}
@@ -909,7 +921,7 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
         {s.telefono && <Button size="sm" variant="outline" title="Apri la chat WhatsApp staff 334 di questo numero"
           onClick={() => { window.location.href = `/chat-apple?tab=staff&tel=${encodeURIComponent(s.telefono || "")}`; }}><MessageSquareText />Chat WhatsApp</Button>}
         {/* 15/11/2026 (piano 2.5): «Annulla scheda» non sta più accanto a «Duplica»: è nel menu «Altro…», con motivo obbligatorio */}
-        {!ro && <MenuAltro>
+        {!ro && !d7 && <MenuAltro>
           <button type="button" className="flex min-h-10 w-full items-center gap-2 rounded px-2 text-left text-sm text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/40" onClick={async () => {
             if (!admin && !operatore) { chiediOperatore(); return; }
             const m = await chiediTesto({ titolo: `Annullare la scheda ${s.sigla}?`, testo: "La scheda si chiude come ANNULLATA (il server la ferma se ha incassi o documenti). Si può riaprire solo dal titolare.",
@@ -939,18 +951,18 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
           azioni={<Button size="sm" variant="outline" onClick={() => setDlg({ k: "cliente" })}>{s.anagrafica ? "Scheda cliente" : "Crea scheda cliente"}</Button>}>
           <div className="space-y-3">
             <RiepilogoCliente a={s.anagrafica} nome={String(v("azienda") || v("nominativo") || "")} telefono={v("telefono")} email={v("email")} />
-            {!ro && <CercaCliente placeholder="Cambia cliente: cerca in rubrica" onScelto={(a) => {
+            {!ro && !d7 && <CercaCliente placeholder="Cambia cliente: cerca in rubrica" onScelto={(a) => {
               set("anagrafica_id", a.id); set("azienda", a.denominazione);
               const tel = a.cellulare_whatsapp || a.cellulare || a.telefono; if (tel) set("telefono", tel); if (a.email) set("email", a.email);
               toast.info(`Cliente «${a.denominazione}»: salva la scheda per collegarlo`);
             }} />}
             <div className="grid gap-2 sm:grid-cols-2">
-              <Campo label="Nome / azienda"><input className={campo} disabled={ro} value={(v("azienda") as string) || ""} onChange={(e) => set("azienda", e.target.value)} /></Campo>
-              <Campo label="Cellulare (WhatsApp)"><input className={campo} disabled={ro} inputMode="tel" value={(v("telefono") as string) || ""} onChange={(e) => set("telefono", e.target.value)} /></Campo>
-              <Campo label="Email"><input className={campo} disabled={ro} type="email" value={(v("email") as string) || ""} onChange={(e) => set("email", e.target.value)} /></Campo>
-              <Campo label="Referente"><input className={campo} disabled={ro} value={(v("referente") as string) || ""} onChange={(e) => set("referente", e.target.value)} /></Campo>
-              <Campo label="Indirizzo di spedizione" className="sm:col-span-2"><input className={campo} disabled={ro} value={(v("indirizzo_spedizione") as string) || ""} onChange={(e) => set("indirizzo_spedizione", e.target.value)} /></Campo>
-              <Campo label="Note visibili al cliente" className="sm:col-span-2"><input className={campo} disabled={ro} value={(v("note") as string) || ""} onChange={(e) => set("note", e.target.value)} /></Campo>
+              <Campo label="Nome / azienda"><input className={campo} disabled={roIntest} value={(v("azienda") as string) || ""} onChange={(e) => set("azienda", e.target.value)} /></Campo>
+              <Campo label="Cellulare (WhatsApp)"><input className={campo} disabled={roIntest} inputMode="tel" value={(v("telefono") as string) || ""} onChange={(e) => set("telefono", e.target.value)} /></Campo>
+              <Campo label="Email"><input className={campo} disabled={roIntest} type="email" value={(v("email") as string) || ""} onChange={(e) => set("email", e.target.value)} /></Campo>
+              <Campo label="Referente"><input className={campo} disabled={roIntest} value={(v("referente") as string) || ""} onChange={(e) => set("referente", e.target.value)} /></Campo>
+              <Campo label="Indirizzo di spedizione" className="sm:col-span-2"><input className={campo} disabled={roIntest} value={(v("indirizzo_spedizione") as string) || ""} onChange={(e) => set("indirizzo_spedizione", e.target.value)} /></Campo>
+              <Campo label="Note visibili al cliente" className="sm:col-span-2"><input className={campo} disabled={roIntest} value={(v("note") as string) || ""} onChange={(e) => set("note", e.target.value)} /></Campo>
             </div>
             {/* 24/10/2026 (Christian): rif. del cliente, pacco combinato, DDT, EX in una riga; si modificano a richiesta */}
             <RiferimentiScheda s={s} v={v} set={set} ro={ro} operatore={operatore} onApri={onApri} onCambiata={onCambiata} salva={salva} />
@@ -960,7 +972,7 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
 
         <Piega id="apparecchio" nome="Apparecchio e GSX" chiusa={!!chiuse.apparecchio} onApri={() => toggleSez("apparecchio")} riassunto={`${v("prodotto") || "—"} · ${v("modello") || ""} · S/N ${v("seriale") || "—"}`}>
         <Sezione titolo="Apparecchio" icona={<FileText />} sottotitolo={`accettato ${dataOra(s.fasi?.accettazione?.il || s.created_at)}${s.operatore_accettazione ? ` · ${s.operatore_accettazione}` : ""}`}>
-          <Apparecchio v={appV} set={(k, val) => set(k as keyof Scheda, val)} ro={ro} famiglie={cfg?.famiglie} prodotti={cfg?.prodotti} idScheda={s.id} onApri={onApri}
+          <Apparecchio v={appV} set={(k, val) => set(k as keyof Scheda, val)} ro={ro} roSeriale={roIntest} famiglie={cfg?.famiglie} prodotti={cfg?.prodotti} idScheda={s.id} onApri={onApri}
             operatore={operatore} onSchedaAggiornata={(n) => { setS(n); onCambiata();
               // 23/11/2026 (Christian, 63500): Apple dice «Trova il mio» ATTIVO → si chiede SUBITO se è ostativo per questa riparazione
               if (n.gsx?.trova_verifica?.stato === "attivo" && !["non_necessario", "risolto"].includes(n.trova_il_mio || "") && !["consegnato", "annullata"].includes(n.stato)) setDlg({ k: "trova_ostativo" }); }} onInserisci={inserisciDaGsx}

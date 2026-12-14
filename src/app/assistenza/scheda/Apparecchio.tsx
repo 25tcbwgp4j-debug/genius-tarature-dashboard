@@ -42,8 +42,10 @@ export function etichettaFamiglia(codice?: string | null, famiglie = FAMIGLIE_DE
   return famiglie.find((f) => f.codice === codice)?.etichetta || "";
 }
 
-export function Apparecchio({ v, set, ro, famiglie = FAMIGLIE_DEFAULT, prodotti = [], idScheda, onApri, compatto, operatore, onSchedaAggiornata, onInserisci, onTrova, trovaAttivo }: {
-  v: ValoriApparecchio; set: (k: K, val: unknown) => void; ro?: boolean; famiglie?: { codice: string; etichetta: string }[];
+export function Apparecchio({ v, set, ro, roSeriale, famiglie = FAMIGLIE_DEFAULT, prodotti = [], idScheda, onApri, compatto, operatore, onSchedaAggiornata, onInserisci, onTrova, trovaAttivo }: {
+  v: ValoriApparecchio; set: (k: K, val: unknown) => void; ro?: boolean;
+  /** 14/12/2026 (D7): seriale, IMEI e rif. del cliente modificabili anche sulla scheda chiusa (operatori); default = ro */
+  roSeriale?: boolean; famiglie?: { codice: string; etichetta: string }[];
   prodotti?: GruppoProdotti[]; idScheda?: string; onApri?: (id: string) => void; compatto?: boolean;
   /** 12/11/2026: scheda esistente → la Decodifica legge GSX e lo SALVA subito nella scheda (torna la scheda aggiornata) */
   operatore?: string | null; onSchedaAggiornata?: (s: Scheda) => void;
@@ -145,7 +147,7 @@ export function Apparecchio({ v, set, ro, famiglie = FAMIGLIE_DEFAULT, prodotti 
         </div>
         <Campo label="Numero di serie">
           <div className="flex gap-1.5">
-            <input className={`${campo} font-mono uppercase`} disabled={ro} value={v.seriale || ""} onChange={(e) => set("seriale", e.target.value.toUpperCase())}
+            <input className={`${campo} font-mono uppercase`} disabled={roSeriale ?? ro} value={v.seriale || ""} onChange={(e) => set("seriale", e.target.value.toUpperCase())}
               onBlur={() => { if (v.seriale && !ser) decodifica(); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); decodifica(); } }} />
             <Copia testo={v.seriale} cosa="seriale" />
             <Button type="button" variant="outline" className="h-9" disabled={busy || !v.seriale} onClick={decodifica} title="Decodifica il seriale e cerca le schede precedenti">
@@ -186,7 +188,7 @@ export function Apparecchio({ v, set, ro, famiglie = FAMIGLIE_DEFAULT, prodotti 
       </Campo>
 
       <Campo label="Riferimento del rivenditore / cliente (il loro numero interno)" aiuto="Va nell'oggetto delle mail e nei WhatsApp come «Vs. rif.»">
-        <input className={`${campo} font-mono`} disabled={ro} value={v.numero_interno || ""} placeholder="es. RMA 4521 · ordine 18833 · loro n. scheda"
+        <input className={`${campo} font-mono`} disabled={roSeriale ?? ro} value={v.numero_interno || ""} placeholder="es. RMA 4521 · ordine 18833 · loro n. scheda"
           onChange={(e) => set("numero_interno", e.target.value)} />
       </Campo>
 
@@ -216,7 +218,7 @@ export function Apparecchio({ v, set, ro, famiglie = FAMIGLIE_DEFAULT, prodotti 
           <div className="flex gap-1.5"><input className={`${campo} font-mono text-[15px] font-semibold`} disabled={ro} autoComplete="off" value={v.password_apple_id || ""} onChange={(e) => set("password_apple_id", e.target.value)} />
             <Copia testo={v.password_apple_id} cosa="password" /></div>
         </Campo>
-        <Campo label="IMEI"><div className="flex gap-1.5"><input className={`${campo} font-mono`} disabled={ro} value={v.imei || ""} onChange={(e) => set("imei", e.target.value)} />
+        <Campo label="IMEI"><div className="flex gap-1.5"><input className={`${campo} font-mono`} disabled={roSeriale ?? ro} value={v.imei || ""} onChange={(e) => set("imei", e.target.value)} />
           <Copia testo={v.imei} cosa="IMEI" /></div></Campo>
         <span className="text-[11px] text-muted-foreground sm:col-span-2">Restano solo nella scheda interna: mai sui PDF né nelle mail al cliente.{telefono ? " Per iPhone è utile l'email dell'Apple ID." : ""}</span>
       </div>
