@@ -7,6 +7,7 @@
 // le spedizioni con tracking, PDF, stampa e annullamento. Gli operatori del banco possono spedire; le schede Apple
 // compaiono solo a chi già le vede.
 
+import { useAggiornaDaSolo } from "@/lib/polling";
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { ExternalLink, FileText, Loader2, Printer, Search, Truck, X } from "lucide-react";
@@ -81,6 +82,9 @@ function Spedizioni() {
   const [stato, setStato] = useState<SpedStato | null>(null);
   const [versione, setVersione] = useState(0);
   useEffect(() => { spedStato().then(setStato).catch(toastErrore); }, []);
+  // 14/12/2026 (punto D): situazione pacchi ed elenco si rileggono da soli ogni 90 s (non mentre si scrive o con un dialogo
+  // aperto); il modulo «Nuova spedizione» non dipende da «versione», quindi quello che si sta compilando resta com'è
+  useAggiornaDaSolo(() => setVersione((v) => v + 1), 90_000);
   return (
     <div className="p-4 md:p-6 space-y-4 max-w-6xl">
       <div className="flex items-center gap-2">

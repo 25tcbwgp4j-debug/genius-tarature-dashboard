@@ -26,7 +26,7 @@ import { MessaggiTecnico } from "./MessaggiTecnico";
 import { NuovaScheda } from "./scheda/NuovaScheda";
 import { SchedaView } from "./scheda/SchedaView";
 import { Badge } from "./scheda/ui";
-import { puoAggiornare } from "@/lib/polling";   // 17/11/2026 DIGITALE-61: niente polling a scheda nascosta o di notte senza attività
+import { useAggiornaDaSolo } from "@/lib/polling";   // 17/11/2026 DIGITALE-61: niente polling a scheda nascosta o di notte senza attività
 
 const STILE_RIP: Record<string, string> = {
   // 11/11/2026: stati nuovi — verde al lavoro, ambra in attesa
@@ -145,12 +145,11 @@ export function Banco() {
     assCruscotto().then((r) => { setCruscotto(r.fasi); setGruppiCr(r.gruppi || null); setSottoInRiga(r.sotto_in_riga || null); setTecniciCr(r.tecnici); setCarichi(r.per_tecnico || []); setNRichieste(r.richieste_nuove || 0); setNovita(r.novita || []); setAvvisi(r.avvisi || []); setNotifiche(r.notifiche || []); }).catch(() => undefined);
   }, [q, filtro, fase]);
   useEffect(() => { const t = setTimeout(carica, 250); return () => clearTimeout(t); }, [carica]);
-  // 26/10/2026: il cruscotto (e il banner «Da gestire adesso») si aggiorna da solo ogni minuto
-  useEffect(() => {
-    // 15/11/2026 (B-34): con la scheda nascosta non si chiede nulla
-    const t = setInterval(() => puoAggiornare() && assCruscotto().then((r) => { setCruscotto(r.fasi); setGruppiCr(r.gruppi || null); setSottoInRiga(r.sotto_in_riga || null); setCarichi(r.per_tecnico || []); setNRichieste(r.richieste_nuove || 0); setNovita(r.novita || []); setAvvisi(r.avvisi || []); setNotifiche(r.notifiche || []); }).catch(() => undefined), 60000);
-    return () => clearInterval(t);
-  }, []);
+  // 26/10/2026: il cruscotto (e il banner «Da gestire adesso») si aggiorna da solo ogni minuto.
+  // 14/12/2026 (punto D): con l'elenco a video si rilegge anche l'elenco delle schede; mai mentre si scrive o con un
+  // dialogo aperto (useAggiornaDaSolo). Con una scheda aperta solo il cruscotto: la scheda si aggiorna da sé.
+  const soloCruscotto = useCallback(() => assCruscotto().then((r) => { setCruscotto(r.fasi); setGruppiCr(r.gruppi || null); setSottoInRiga(r.sotto_in_riga || null); setCarichi(r.per_tecnico || []); setNRichieste(r.richieste_nuove || 0); setNovita(r.novita || []); setAvvisi(r.avvisi || []); setNotifiche(r.notifiche || []); }).catch(() => undefined), []);
+  useAggiornaDaSolo(() => (aperta ? soloCruscotto() : carica()), 60_000);
   // 13/11/2026: l'indirizzo comanda. Su /assistenza senza ?id (clic su «Schede assistenza» nel menu, oppure «Indietro»
   // dalla scheda) si vede l'elenco: prima restava aperta l'ultima scheda vista, perché lo stato locale non si azzerava.
   useEffect(() => {

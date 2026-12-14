@@ -36,7 +36,7 @@ import { toastErrore } from "@/lib/errori";
 import { chiediTesto, conferma } from "@/components/Conferma";
 import Link from "next/link";
 import { ivaMargine } from "@/app/fatturazione/util";
-import { puoAggiornare } from "@/lib/polling";   // 17/11/2026 DIGITALE-61: niente polling a scheda nascosta o di notte senza attività
+import { puoAggiornareSenzaDisturbo } from "@/lib/polling";   // 17/11/2026 DIGITALE-61: niente polling a scheda nascosta o di notte senza attività
 import { useChiaveIncasso } from "@/lib/useChiaveIncasso";   // 13/12/2026 (esame integrale, lotto 1 punto 1): chiave anti-doppione
 import {
   fetchAPI, cassaAnnulla, cassaGiornata, cassaRecupero, docDettaglio, docRitira, cassaFattura, cassaRiprova, cassaScontrini, cassaScontrino, magPerCodice, magProdotti, proformaSessioneStato,
@@ -240,7 +240,8 @@ export default function CassaPage() {
     // gli scontrini finiscono nella cassa del giorno: se è già chiusa lo dico subito
     cassaGiornata(oggiRoma()).then((r) => setCassaChiusa(r.giornata.stato === "chiusa")).catch(() => undefined);
   }, [giornoLista, filtroAtt]);
-  useEffect(() => { ricarica(); const t = setInterval(() => { if (puoAggiornare()) ricarica(); }, 10000); return () => clearInterval(t); }, [ricarica]);
+  // 14/12/2026 (punto D): l'elenco scontrini si rilegge ogni 10 s, ma non mentre si scrive o con un dialogo aperto
+  useEffect(() => { ricarica(); const t = setInterval(() => { if (puoAggiornareSenzaDisturbo()) ricarica(); }, 10000); return () => clearInterval(t); }, [ricarica]);
   useEffect(() => {
     if (q.trim().length < 2) { setTrovati([]); return; }
     const t = setTimeout(() => magProdotti(q.trim(), false, 12).then((r) => setTrovati(r.prodotti || [])).catch(() => undefined), 250);

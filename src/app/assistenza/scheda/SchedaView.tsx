@@ -4,6 +4,7 @@
 // barra di avanzamento con il prossimo passo, cliente con scheda completa dalla rubrica, apparecchio a menu,
 // preventivo dalle voci del modello, lavorazione, documenti/pagamento/corriere, comunicazioni e registro.
 // Tastiera: Ctrl/Cmd+S salva · Alt+← / Alt+→ scheda precedente/successiva.
+import { puoAggiornareSenzaDisturbo } from "@/lib/polling";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -268,12 +269,15 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
     window.addEventListener("focus", vis);
     document.addEventListener("visibilitychange", vis);
     window.addEventListener("pageshow", show);
-    const t = prontoDaPagare ? window.setInterval(aggiornaInSilenzio, 20_000) : undefined;
+    // 14/12/2026 (punto D): fuori dal «pronto da pagare» (20 s) la scheda si rilegge comunque ogni 90 s, solo se nessuno
+    // scrive, nessun dialogo è aperto e non ci sono modifiche da salvare (aggiornaInSilenzio controlla sporca/busy/dlg)
+    const t = prontoDaPagare ? window.setInterval(aggiornaInSilenzio, 20_000)
+      : window.setInterval(() => { if (puoAggiornareSenzaDisturbo()) aggiornaInSilenzio(); }, 90_000);
     return () => {
       window.removeEventListener("focus", vis);
       document.removeEventListener("visibilitychange", vis);
       window.removeEventListener("pageshow", show);
-      if (t) window.clearInterval(t);
+      window.clearInterval(t);
     };
   }, [aggiornaInSilenzio, prontoDaPagare]);
   // si esce dalla scheda PRONTA e da pagare (cassa, pro forma, fattura, altra pagina, ricarica) → al ritorno, se risulta

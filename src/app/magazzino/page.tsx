@@ -6,6 +6,7 @@
 // 08/10/2026: «Stampa etichetta» (riga, scheda, selezione multipla, dopo il carico e dopo «Nuovo articolo»): etichetta
 // 50x22 mm sulla Brother del banco con lo stesso sistema delle etichette di taratura (vedi StampaEtichette.tsx).
 
+import { useAggiornaDaSolo } from "@/lib/polling";
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -152,9 +153,9 @@ function Magazzino() {
   useEffect(() => { magTassonomia().then((r) => setTasso(r.tassonomia)).catch(() => undefined); }, []);
   // una risposta lenta di una ricerca vecchia non deve sovrascrivere quella nuova: vale solo l'ultima richiesta
   const richiesta = useRef(0);
-  const carica = useCallback(async () => {
+  const carica = useCallback(async (silenzioso = false) => {
     const mia = ++richiesta.current;
-    setLoading(true);
+    if (silenzioso !== true) setLoading(true);
     try {
       const r = await magElenco(filtri);
       if (mia !== richiesta.current) return;
@@ -162,6 +163,8 @@ function Magazzino() {
     } catch (e) { if (mia === richiesta.current) toastErrore(e); } finally { if (mia === richiesta.current) setLoading(false); }
   }, [filtri]);
   useEffect(() => { carica(); }, [carica]);
+  // 14/12/2026 (punto D): giacenze rilette da sole ogni 90 s, mai mentre si scrive o con un dialogo aperto
+  useAggiornaDaSolo(() => carica(true), 90_000);
   useEffect(() => { if (filtri.categoria) setEspansa(filtri.categoria); }, [filtri.categoria]);
 
   // Carico con lo scanner: se l'articolo esiste NON carica da solo (04/10/2026, Christian: una lettura «di controllo»
