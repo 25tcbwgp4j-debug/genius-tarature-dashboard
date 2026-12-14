@@ -440,7 +440,7 @@ export function DialogoPronto({ s, lavorazione, totale, onClose, onInvia, paypal
             </div>)}
           {ctl?.fuori_orario && (
             <div className="rounded-lg border border-sky-400 bg-sky-50 p-2.5 text-sm text-sky-950 dark:bg-sky-950/40 dark:text-sky-50">
-              🕘 Negozio chiuso adesso ({ctl.fuori_orario.motivo}): il pronto parte subito. Se preferisci, puoi programmarlo per <b>{ctl.fuori_orario.etichetta}</b> scegliendo «Domani alle…» o «Data e ora».
+              {/* 14/12/2026 (esame integrale, lotto 2 punto 0): la proposta c'è solo di notte (23:00-08:00) */}🌙 È notte ({ctl.fuori_orario.motivo}): il pronto parte subito. Se preferisci, puoi programmarlo per <b>{ctl.fuori_orario.etichetta}</b> scegliendo «Data e ora».
             </div>)}
           <div className="flex flex-wrap items-center gap-3">
             <Scelta valore={cons} opzioni={[["ritiro", "Ritiro in negozio"], ["spedizione", "Per corriere"]]} onChange={setCons} />
