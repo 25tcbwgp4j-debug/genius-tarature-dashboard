@@ -58,6 +58,11 @@ interface Preview {
   email: string;
   whatsapp_phone: string;
   texts: { oggetto: string; mail: string; wa: string };
+  /** 14/12/2026: corriere proposto dal gestionale (GLS automatico per le tarature, UPS dove costa meno) e perché */
+  carrier?: "UPS" | "DHL" | "GLS";
+  carrier_reason?: string;
+  book_pickup?: boolean;
+  pickup_date?: string | null;
 }
 
 // Primo giorno lavorativo dopo oggi (UPS non ritira sabato e domenica)
@@ -119,9 +124,10 @@ export function ShipmentsPanel({ sessionId, session, onSessioneAggiornata }: {
   const apri = async (dir: ShipmentDirection) => {
     const base: ShipmentRequest = {
       direction: dir,
-      carrier: "UPS",
+      // 14/12/2026 (Christian): corriere non fissato, lo propone il gestionale (GLS automatico, UPS dove costa meno)
       pickup_date: dir === "ritiro" ? prossimoGiornoLavorativo() : null,
-      book_pickup: dir === "ritiro",
+      // riconsegna: il ritiro da noi lo decide il gestionale in base al corriere (GLS e DHL sì, UPS passa ogni pomeriggio)
+      book_pickup: dir === "ritiro" ? true : undefined,
       packages: 1,
       weight_kg: 1,   // 27/10/2026 (Christian): su UPS sempre 1 kg, ritiro e riconsegna
       send_email: true,
@@ -145,6 +151,9 @@ export function ShipmentsPanel({ sessionId, session, onSessioneAggiornata }: {
       setPreview(p);
       setForm((cur) => ({
         ...(cur || f),
+        carrier: cur?.carrier ?? p.carrier,
+        ...((cur || f).direction === "riconsegna" && (cur?.book_pickup ?? f.book_pickup) === undefined
+          ? { book_pickup: !!p.book_pickup, pickup_date: p.pickup_date ?? null } : {}),
         address: cur?.address || p.address,
         email: cur?.email ?? p.email,
         whatsapp_phone: cur?.whatsapp_phone ?? p.whatsapp_phone,
@@ -182,7 +191,7 @@ export function ShipmentsPanel({ sessionId, session, onSessioneAggiornata }: {
 
   const conferma = async () => {
     if (!form) return;
-    const cor = form.carrier || "UPS";
+    const cor = form.carrier || preview?.carrier || "GLS";
     const cosa = form.direction === "ritiro"
       ? `RITIRO ${cor} dal cliente${form.book_pickup ? ` con corriere il ${form.pickup_date}` : " senza prenotazione"}`
       : `RICONSEGNA ${cor} al cliente${form.book_pickup ? ` con ritiro da noi il ${form.pickup_date}` : ""}`;
@@ -271,13 +280,14 @@ export function ShipmentsPanel({ sessionId, session, onSessioneAggiornata }: {
           <div className="flex items-center gap-1 text-sm">
             <span className="text-muted-foreground mr-1">Corriere</span>
             {(["UPS", "DHL", "GLS"] as const).map((c) => (
-              <Button key={c} size="sm" variant={(form.carrier || "UPS") === c ? "default" : "outline"} className="h-7"
+              <Button key={c} size="sm" variant={(form.carrier || preview?.carrier) === c ? "default" : "outline"} className="h-7"
                 onClick={() => setForm({
                   ...form, carrier: c,
                   // riconsegna: con DHL e GLS il ritiro da noi va prenotato, con UPS no (passa ogni pomeriggio)
                   ...(direction === "riconsegna" ? { book_pickup: c !== "UPS", pickup_date: c !== "UPS" ? (form.pickup_date || prossimoGiornoLavorativo()) : null } : {}),
                 })}>{c}</Button>
             ))}
+            {preview?.carrier_reason && <span className="text-muted-foreground ml-2 text-xs">proposto: {preview.carrier_reason}</span>}
           </div>
 
           {direction === "ritiro" && (
@@ -312,7 +322,7 @@ export function ShipmentsPanel({ sessionId, session, onSessioneAggiornata }: {
                     onChange={(e) => setForm({ ...form, pickup_date: e.target.value })} />
                 </label>
               )}
-              {(form.carrier || "UPS") === "UPS" && !form.book_pickup && <span className="text-muted-foreground">UPS passa da noi ogni pomeriggio alle 16:30.</span>}
+              {form.carrier === "UPS" && !form.book_pickup && <span className="text-muted-foreground">UPS passa da noi ogni pomeriggio alle 16:30.</span>}
             </div>
           )}
 
@@ -402,7 +412,7 @@ export function ShipmentsPanel({ sessionId, session, onSessioneAggiornata }: {
           <div className="flex items-center justify-between flex-wrap gap-2">
             <label className="flex items-center gap-1 text-sm">
               <input type="checkbox" checked={!!form.test} onChange={(e) => setForm({ ...form, test: e.target.checked })} />
-              Prova (ambiente di test {form.carrier || "UPS"}, gratis)
+              Prova (ambiente di test {form.carrier || preview?.carrier || "GLS"}, gratis)
             </label>
             <div className="flex gap-2">
               <Button size="sm" variant="outline" disabled={busy} onClick={() => aggiornaAnteprima(form)}>
