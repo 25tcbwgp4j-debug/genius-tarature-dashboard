@@ -415,6 +415,9 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
       // 15/11/2026 (piano 5.4): PRONTO salvato ma non arrivato al cliente → avviso rosso che resta finché non lo si chiude
       if (esito?.pronto_non_comunicato) toast.error(`${MSG_PRONTO_NON_COMUNICATO} · scheda ${s.sigla}` + (esito.mail ? ` · mail: ${esito.mail}` : "") + (esito.whatsapp ? ` · WhatsApp: ${esito.whatsapp}` : ""),
         { duration: Infinity, closeButton: true, id: `pronto-non-comunicato-${s.id}` });
+      // 14/12/2026 (lotto 3 punto 7): verde solo se è partito tutto quello che si era chiesto; «mail saltata», «da mandare
+      // a mano», errori → avviso ARANCIONE che resta di più (prima era verde anche se non era partito nulla)
+      else if (esito && !esitoTuttoOk(esito)) toast.warning(`${msg} · ma NON è partito tutto` + (esito.mail ? ` · mail: ${esito.mail}` : "") + (esito.whatsapp ? ` · WhatsApp: ${esito.whatsapp}` : ""), { duration: 15000, closeButton: true });
       else toast.success(msg + (esito?.mail ? ` · mail ${esito.mail}` : "") + (esito?.whatsapp ? ` · WhatsApp ${esito.whatsapp}` : ""), { duration: 7000 });
       await ricarica(); onCambiata();
       return r;
@@ -442,6 +445,7 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
       const r = await assAzione(s.id, "recensione", { operatore, azione: az });
       if (az === "no") toast.success("Recensione: non si chiede");
       else if (r?.inviata === false) toast.warning(`La richiesta di recensione NON è partita (mail: ${r?.esito?.mail || "—"} · WhatsApp: ${r?.esito?.whatsapp || "—"}): resta da chiedere`, { duration: 12000 });
+      else if (r?.esito && !esitoTuttoOk(r.esito)) toast.warning(`Richiesta di recensione partita solo in parte · mail: ${r.esito.mail || "—"} · WhatsApp: ${r.esito.whatsapp || "—"}`, { duration: 12000 });
       else toast.success("Richiesta di recensione inviata" + (r?.esito?.mail ? ` · mail ${r.esito.mail}` : "") + (r?.esito?.whatsapp ? ` · WhatsApp ${r.esito.whatsapp}` : ""), { duration: 7000 });
       await ricarica(); onCambiata();
     } catch (e) {
@@ -456,8 +460,18 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
         { duration: 12000, action: { label: "Risposta del cliente", onClick: () => setDlg({ k: "esito" }) } });
     else toastErrore(e);
   }
+  // 14/12/2026 (lotto 3 punto 8): una stampa alla volta (prima un doppio clic = due etichette o due A4). Blocco SINCRONO
+  // (useRef: lo stato React arriva dopo) + stato per spegnere i pulsanti mentre la stampa parte.
+  const stampaInCorso = useRef(false);
+  const [stampando, setStampando] = useState(false);
+  async function unaStampa(f: () => Promise<void>) {
+    if (stampaInCorso.current) return;
+    stampaInCorso.current = true; setStampando(true);
+    try { await f(); } finally { stampaInCorso.current = false; setStampando(false); }
+  }
   // 03/11/2026: etichette dei dispositivi aggiuntivi (63300/1): una sola o, senza numero, tutte
-  async function stampaAggiuntivo(n?: number) {
+  function stampaAggiuntivo(n?: number) { return unaStampa(() => stampaAggiuntivoOra(n)); }
+  async function stampaAggiuntivoOra(n?: number) {
     if (!s) return;
     if (sporca && !roIntest && !(await salva(true))) return;
     if (s.cliente_no_etichette && !(await conferma({ titolo: "Cliente senza etichette adesive", testo: `⚠️ ${s.cliente_no_etichette}\n\nProcedi comunque con la stampa dell'etichetta?`, ok: "Stampa lo stesso" }))) return;
@@ -468,7 +482,9 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
       if (!r.agente_attivo) window.open(assEtichettaUrl(s.id).replace("/etichetta.pdf", `/etichetta-aggiuntivo.pdf${n ? `?n=${n}` : ""}`), "_blank");
     } catch (e) { toastErrore(e); }
   }
-  async function stampa(tipo: "accettazione" | "etichetta" | "etichetta_accessori" | "etichetta_conto_vendita" | "riconsegna") {
+  type TipoStampa = "accettazione" | "etichetta" | "etichetta_accessori" | "etichetta_conto_vendita" | "riconsegna";
+  function stampa(tipo: TipoStampa) { return unaStampa(() => stampaOra(tipo)); }
+  async function stampaOra(tipo: TipoStampa) {
     if (!s) return;
     // 26/10/2026 (63228): prima si salva, altrimenti l'etichetta esce coi dati vecchi (es. «DA COMPILARE»)
     if (sporca && !roIntest && !(await salva(true))) return;
@@ -937,14 +953,14 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
         {!ro && st === "pronto" && <Button size="sm" variant={s.pagata || s.saldo <= 0 ? "default" : "outline"} disabled={!!busy} onClick={() => setDlg({ k: "consegna" })}>{s.pagata || s.saldo <= 0 || pagaFineMese(s) ? "CONSEGNA" : "💶 Incassa e consegna"}</Button>}
         <span className="mx-0.5 hidden h-6 w-px bg-border sm:block" />
         <MenuPdf id={s.id} prima={() => salva(true)} />
-        <Button size="sm" variant="outline" onClick={() => stampa("etichetta")} title="Etichetta Brother"><Tag />Etichetta</Button>
+        <Button size="sm" variant="outline" disabled={stampando} onClick={() => stampa("etichetta")} title="Etichetta Brother"><Tag />Etichetta</Button>
         {/* 26/10/2026 (63228): etichetta a parte per alimentatore e accessori (senza ristampare quella del dispositivo) */}
-        {(v("con_alimentatore") || v("accessori")) && <Button size="sm" variant="outline" onClick={() => stampa("etichetta_accessori")}
+        {(v("con_alimentatore") || v("accessori")) && <Button size="sm" variant="outline" disabled={stampando} onClick={() => stampa("etichetta_accessori")}
           title="Un'etichetta per ogni accessorio consegnato"><Tag />Etichetta {v("con_alimentatore") && !v("accessori") ? "alimentatore" : "accessori"}</Button>}
         {/* 05/12/2026 (Christian): cartellino del prezzo per il prodotto in CONTO VENDITA in vetrina (nessun dato del cliente) */}
-        {v("conto_vendita") && <Button size="sm" variant="outline" onClick={() => stampa("etichetta_conto_vendita")}
+        {v("conto_vendita") && <Button size="sm" variant="outline" disabled={stampando} onClick={() => stampa("etichetta_conto_vendita")}
           title="Etichetta da attaccare al prodotto in vetrina: prodotto, numero di scheda e prezzo di vendita (senza dati del cliente)"><Tag />Etichetta conto vendita</Button>}
-        <Button size="sm" variant="outline" onClick={() => stampa("accettazione")} title="Stampa A4 al banco"><Printer />A4</Button>
+        <Button size="sm" variant="outline" disabled={stampando} onClick={() => stampa("accettazione")} title="Stampa A4 al banco"><Printer />A4</Button>
         {/* 10/12/2026 (Christian): tolto il pulsante «Foglio riconsegna» dei Mac OpenCore (14/11, 63414): il divieto di aggiornare sta nel PRONTO */}
         <span className="ml-auto" />
         <a className="inline-flex min-h-10 items-center text-xs text-muted-foreground underline sm:min-h-0" href={assTrackUrl(s.token_pubblico)} target="_blank" rel="noreferrer" title="Pagina pubblica per il cliente (senza dati personali)">pagina cliente</a>
@@ -1043,7 +1059,7 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
               az === "richiedi" ? "Preventivo mandato in verifica a Christian" : az === "approva" ? "Preventivo approvato" : az === "correggi" ? "Preventivo rimandato al banco" : "Verifica tolta")}
             onInvia={() => apriInvio(s.preventivo_stato && s.preventivo_stato !== "da_fare" ? "aggiornamento" : "preventivo")} />)}
         <Preventivo s={s} attuale={{ modello: String(v("modello") || ""), prodotto: String(v("prodotto") || ""),
-          famiglia: String(v("famiglia") || ""), anno: v("anno") == null ? "" : String(v("anno")) }} bz={bz} setBz={setBz} ro={ro} spedDefault={cfg?.spedizione_default?.ar ?? 28}
+          famiglia: String(v("famiglia") || ""), anno: v("anno") == null ? "" : String(v("anno")) }} bz={bz} setBz={setBz} ro={ro || !!d7} spedDefault={cfg?.spedizione_default?.ar ?? 28}
           onInvia={() => apriInvio(s.preventivo_stato && s.preventivo_stato !== "da_fare" ? "aggiornamento" : "preventivo")}
           onNotaInterna={(t) => set("note_interne", ((v("note_interne") as string) ? `${v("note_interne")}\n` : "") + t)}
           onStessoModello={() => setDlg({ k: "stesso" })}
@@ -1081,7 +1097,7 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
       {(!["consegnato", "annullata"].includes(st) || (s.ricambi_attesi || []).length > 0) && <div ref={refRic} className="scroll-mt-24 sm:scroll-mt-44"><Piega id="ricambi" nome="Ricambi" chiusa={!!chiuse.ricambi} onApri={() => toggleSez("ricambi")} riassunto={`${(s.ricambi_attesi || []).length} ricambi`}><RicambiAttesi key={`ric-${s.id}`} s={s} ro={ro} operatore={operatore}
         onSalvata={async () => { await ricarica(); onCambiata(); }} /></Piega></div>}
       {/* 04/11/2026 (Christian): la lavorazione a tutta larghezza, come il preventivo */}
-      <div ref={refLav} className="scroll-mt-24 sm:scroll-mt-44"><Piega id="lavorazione" nome="Lavorazione" chiusa={!!chiuse.lavorazione} onApri={() => toggleSez("lavorazione")} riassunto={(s.lavorazione || "").split("\n")[0] || "—"}><Lavorazione s={s} v={v} set={set} ro={ro} tecnici={tecnici.map((t) => t.codice)} busy={!!busy}
+      <div ref={refLav} className="scroll-mt-24 sm:scroll-mt-44"><Piega id="lavorazione" nome="Lavorazione" chiusa={!!chiuse.lavorazione} onApri={() => toggleSez("lavorazione")} riassunto={(s.lavorazione || "").split("\n")[0] || "—"}><Lavorazione s={s} v={v} set={set} ro={ro} roImporti={!!d7} tecnici={tecnici.map((t) => t.codice)} busy={!!busy}
         onNonFatta={(chiave, non_fatta) => azione("voce-non-fatta", { chiave, non_fatta }, non_fatta ? "Voce segnata NON FATTA: tolta da lavorazione e totale" : "Voce di nuovo da fare: rimessa in lavorazione e totale")}
         onPressoCliente={(a) => azione("presso-cliente", { azione: a }, { riconsegnato: "Segnato: riconsegnato al cliente in attesa del ricambio", annulla: "Riconsegna tolta", richiedi: "Chiesto al cliente di riportarlo", riportato: "Dispositivo riportato: torna in lavorazione" }[a])} /></Piega></div>
         <Sezione titolo="Nota interna" sottotitolo="mai al cliente">

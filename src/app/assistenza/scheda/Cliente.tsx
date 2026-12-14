@@ -27,13 +27,16 @@ export function PillTipo({ a }: { a: Anagrafica }) {
 export function CercaCliente({ onScelto, autoFocus, placeholder }: { onScelto: (a: Anagrafica) => void; autoFocus?: boolean; placeholder?: string }) {
   const [q, setQ] = useState("");
   const [r, setR] = useState<Anagrafica[] | null>(null);
+  // 14/12/2026 (lotto 3 punto 7): ricerca non riuscita ≠ «Nessun cliente» (si rischiava di creare un doppione in rubrica)
+  const [errore, setErrore] = useState(false);
+  const [giro, setGiro] = useState(0);
   useEffect(() => {
     const t = setTimeout(() => {
-      if (q.trim().length < 2) { setR(null); return; }
-      assClienti(q).then((x) => setR(x.clienti)).catch(() => setR([]));
+      if (q.trim().length < 2) { setR(null); setErrore(false); return; }
+      assClienti(q).then((x) => { setR(x.clienti); setErrore(false); }).catch(() => { setR([]); setErrore(true); });
     }, 250);
     return () => clearTimeout(t);
-  }, [q]);
+  }, [q, giro]);
   return (
     <div className="relative">
       <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
@@ -41,7 +44,9 @@ export function CercaCliente({ onScelto, autoFocus, placeholder }: { onScelto: (
         onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setQ(""); }} />
       {r && (
         <div className="absolute z-20 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border bg-popover shadow-lg">
-          {r.length === 0 && <div className="px-3 py-2 text-sm text-muted-foreground">Nessun cliente in rubrica con «{q}»</div>}
+          {errore && <div role="alert" className="flex items-center gap-2 px-3 py-2 text-sm text-red-700 dark:text-red-300">⛔ Ricerca in rubrica non riuscita: NON vuol dire che il cliente non ci sia.
+            <button type="button" className="ml-auto underline" onClick={() => setGiro((g) => g + 1)}>Riprova</button></div>}
+          {!errore && r.length === 0 && <div className="px-3 py-2 text-sm text-muted-foreground">Nessun cliente in rubrica con «{q}»</div>}
           {r.map((a) => (
             <button key={a.id} type="button" className="flex w-full items-start gap-2 border-b px-3 py-2 text-left text-sm last:border-0 hover:bg-muted"
               onClick={() => { onScelto(a); setQ(""); setR(null); }}>

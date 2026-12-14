@@ -28,12 +28,14 @@ const dataIt = (d?: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` 
 
 export default function RicambiDaOrdinarePage() {
   const [righe, setRighe] = useState<Riga[] | null>(null);
+  // 14/12/2026 (lotto 3 punto 7): errore di lettura ≠ elenco vuoto (prima «Nessun ricambio» anche a server giù)
+  const [errore, setErrore] = useState("");
   const [sezione, setSezione] = useState<Stato>("da_ordinare");
   const [operatore, setOperatore] = useOperatore();
 
   const carica = useCallback(async () => {
-    try { setRighe((await fetchAPI("/api/assistenza/ricambi-gestione")).ricambi); }
-    catch (e) { toast.error(e instanceof Error ? e.message : "Errore nel caricamento"); setRighe([]); }
+    try { setRighe((await fetchAPI("/api/assistenza/ricambi-gestione")).ricambi); setErrore(""); }
+    catch (e) { const m = e instanceof Error ? e.message : "Errore nel caricamento"; toast.error(m); setErrore(m); }
   }, []);
   useEffect(() => { carica(); }, [carica]);
 
@@ -51,8 +53,13 @@ export default function RicambiDaOrdinarePage() {
           </Button>
         ))}
       </div>
-      {righe === null && <Loader2 className="animate-spin" />}
-      {righe !== null && !visibili.length && <p className="py-6 text-sm text-muted-foreground">Nessun ricambio in questa sezione.</p>}
+      {errore && (
+        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border-2 border-red-500 bg-red-50 p-3 text-sm text-red-900 dark:bg-red-950/40 dark:text-red-100">
+          ⛔ Elenco dei ricambi NON caricato ({errore}): non vuol dire che non ci sia niente da ordinare.
+          <Button size="sm" variant="outline" className="ml-auto" onClick={() => { setErrore(""); carica(); }}>Riprova</Button>
+        </div>)}
+      {righe === null && !errore && <Loader2 className="animate-spin" />}
+      {righe !== null && !errore && !visibili.length && <p className="py-6 text-sm text-muted-foreground">Nessun ricambio in questa sezione.</p>}
       <ul className="space-y-2">
         {visibili.map((r) => <RigaRicambio key={`${r.scheda_id}-${r.indice}`} r={r} operatore={operatore} onCambiata={carica} />)}
       </ul>

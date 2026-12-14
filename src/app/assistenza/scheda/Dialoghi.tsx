@@ -80,8 +80,9 @@ function EsitoInvio({ e }: { e: Esito }) {
         ⛔ {MSG_PRONTO_NON_COMUNICATO}.
         <span className="mt-1 block text-xs font-normal">La scheda è già PRONTO. Correggi email o cellulare e rimanda, oppure scrivigli tu (mail o WhatsApp).</span>
       </div>)}
-    <div className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 text-sm dark:bg-emerald-950/20">
-      <div className="flex items-center gap-2 font-semibold"><CheckCircle2 className="size-4 text-emerald-600" />{e.programmato ? `Programmato: parte da solo il ${e.programmato}` : "Fatto"}</div>
+    {/* 14/12/2026 (lotto 3 punto 7): verde solo se è partito tutto; altrimenti arancione «Fatto, ma non è partito tutto» */}
+    <div className={`space-y-2 rounded-lg border p-3 text-sm ${esitoTuttoOk(e) ? "border-emerald-200 bg-emerald-50/60 dark:bg-emerald-950/20" : "border-amber-400 bg-amber-50 dark:bg-amber-950/30"}`} data-testid="esito-invio">
+      <div className="flex items-center gap-2 font-semibold">{esitoTuttoOk(e) ? <CheckCircle2 className="size-4 text-emerald-600" /> : <span aria-hidden>⚠️</span>}{e.programmato ? `Programmato: parte da solo il ${e.programmato}` : esitoTuttoOk(e) ? "Fatto" : "Fatto, ma NON è partito tutto: controlla qui sotto"}</div>
       {e.mail && <div><Mail className="mr-1 inline size-3.5" />Mail: {e.mail}</div>}
       {e.whatsapp && <div><MessageCircle className="mr-1 inline size-3.5" />WhatsApp: {e.whatsapp}</div>}
       {e.telegram && <div><Send className="mr-1 inline size-3.5" />Telegram: {e.telegram}</div>}
@@ -275,9 +276,10 @@ export function DialogoEsito({ s, righe, onClose, onEsito, admin = false }: { s:
     <Modale bloccato={!!busy} titolo={`Risposta del cliente${b > 0 ? " al preventivo aggiuntivo" : ""} — scheda ${s.sigla}`} onClose={onClose}
       piedi={b > 0 ? <>
         <Button variant="outline" className="mr-auto text-red-700" disabled={busy} onClick={async () => { if (await conferma({ titolo: "Il cliente rifiuta TUTTO?", testo: "Anche il preventivo già accettato. La scheda diventa «rifiutato · da restituire».", ok: "Rifiuta tutto", pericolo: true })) vai("rifiutato", true); }}>Rifiuta TUTTO</Button>
-        <Button variant="outline" className="border-red-300 text-red-700" disabled={busy} onClick={() => vai("rifiutato")}>Rifiuta solo l&apos;aggiuntivo</Button>
+        <Button variant="outline" className="border-red-300 text-red-700" disabled={busy} onClick={async () => { if (await conferma({ titolo: "Il cliente rifiuta l'aggiuntivo?", testo: "Resta valido il preventivo già accettato; l'aggiuntivo si segna come rifiutato.", ok: "Rifiuta l'aggiuntivo", pericolo: true })) vai("rifiutato"); }}>Rifiuta solo l&apos;aggiuntivo</Button>
         <Button disabled={busy || (alt.length > 0 && opt == null && !soloFisse)} onClick={() => vai("accettato")}>{busy && <Loader2 className="animate-spin" />}Accetta l&apos;aggiuntivo · + {eur(tot)}</Button></> : <>
-        <Button variant="outline" className="mr-auto text-red-700" disabled={busy} onClick={() => vai("rifiutato")}>RIFIUTATO</Button>
+        {/* 14/12/2026 (lotto 3 punto 9): «RIFIUTATO» accanto ad «ACCETTATO» agiva al primo clic → ora chiede conferma */}
+        <Button variant="outline" className="mr-auto text-red-700" disabled={busy} onClick={async () => { if (await conferma({ titolo: `Il cliente RIFIUTA il preventivo della scheda ${s.sigla}?`, testo: "La scheda diventa «rifiutato · da restituire» e il dispositivo va richiuso e riconsegnato senza riparazione.", ok: "Sì, ha rifiutato", pericolo: true })) vai("rifiutato"); }}>RIFIUTATO</Button>
         <Button disabled={busy || (alt.length > 0 && opt == null && !soloFisse)} onClick={() => vai("accettato")}>{busy && <Loader2 className="animate-spin" />}ACCETTATO · {eur(tot)}</Button></>}>
       <div className="space-y-2">
         {b > 0 && <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-2.5 text-sm dark:border-emerald-800 dark:bg-emerald-950/30">
@@ -803,6 +805,8 @@ export function DialogoCorriere({ s, operatore, iniziale = "riconsegna", onClose
   async function crea() {
     if (!operatore) { chiediOperatore(); return; }
     if (dir === "riconsegna" && !inProva && !parte) { toast.error("Scegli quando parte il pacco: oggi o un altro giorno"); return; }
+    // 14/12/2026 (lotto 3 punto 9): «un altro giorno» senza data = etichetta vera e nessuna partenza registrata → data obbligatoria
+    if (dir === "riconsegna" && !inProva && parte === "dopo" && !partenzaIl) { toast.error("Scrivi il giorno in cui parte il pacco"); return; }
     const conRitiro = dir === "ritiro" ? !!giorno : prenotaDaNoi;
     if (!inProva && !(await conferma({ titolo: `Etichetta ${corriere} vera`, testo: `Creare l'etichetta ${corriere} VERA (costo sul conto ${corriere})${conRitiro ? " e prenotare il corriere" : ""}?`, ok: "Crea l'etichetta" }))) return;
     // 14/10/2026: riconsegna di una scheda non ancora pagata → il backend la ferma; qui si chiede conferma esplicita
@@ -839,7 +843,7 @@ export function DialogoCorriere({ s, operatore, iniziale = "riconsegna", onClose
       piedi={<><Button variant="outline" onClick={onClose}>Annulla</Button>
         {modo === "cliente"
           ? <Button disabled={busy} onClick={async () => { setBusy(true); try { await onCorriereCliente(); } finally { setBusy(false); } }}>Segna: ritira il corriere del cliente</Button>
-          : <Button disabled={busy || accMancano || !!ante?.mancanti.length || dhlBloccato || (corriere === "DHL" && !!ante && !ante.dhl_configurato) || (corriere === "GLS" && !!ante && !ante.gls_configurato)} onClick={crea}>
+          : <Button disabled={busy || accMancano || (dir === "riconsegna" && !inProva && parte === "dopo" && !partenzaIl) || !!ante?.mancanti.length || dhlBloccato || (corriere === "DHL" && !!ante && !ante.dhl_configurato) || (corriere === "GLS" && !!ante && !ante.gls_configurato)} onClick={crea}>
             {busy ? <Loader2 className="animate-spin" /> : <Truck />}Crea etichetta {corriere}{inProva ? " (prova)" : ""}</Button>}</>}>
       <div className="space-y-3">
         <div className="grid gap-2 sm:grid-cols-3">
@@ -879,7 +883,7 @@ export function DialogoCorriere({ s, operatore, iniziale = "riconsegna", onClose
                     Parte <b>oggi</b>{corriere === "UPS" ? " (ritiro UPS delle 16:30)" : ""} → la scheda si chiude come SPEDITO</label>
                   <label className="flex items-center gap-1.5"><input type="radio" name="parte" checked={parte === "dopo"} onChange={() => setParte("dopo")} />
                     Parte <b>un altro giorno</b> → la scheda resta aperta (etichetta pronta)</label>
-                  {parte === "dopo" && <input type="date" className={`${campo} w-44`} value={partenzaIl} onChange={(e) => setPartenzaIl(e.target.value)} aria-label="Giorno di partenza" />}
+                  {parte === "dopo" && <input type="date" required min={new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" })} className={`${campo} w-44 ${!partenzaIl ? "border-2 border-red-500" : ""}`} value={partenzaIl} onChange={(e) => setPartenzaIl(e.target.value)} aria-label="Giorno di partenza (obbligatorio)" />}
                 </div>
               </div>)}
             {ante?.mancanti.length ? <div className="text-sm text-red-700">Mancano: {ante.mancanti.join(", ")}</div> : null}

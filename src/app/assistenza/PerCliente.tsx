@@ -3,6 +3,7 @@
 // 26/10/2026 (Christian, es. Altramela): TUTTE le schede APERTE di un cliente, divise per fase (preventivi, in riparazione,
 // pronti da ritirare, da spedire…), con i filtri; si scelgono e si manda un unico RIEPILOGO al cliente (mail + WhatsApp)
 // con lo stato e il link al PDF di ogni scheda.
+import { esitoTuttoOk } from "./scheda/Dialoghi";
 import { chiediTesto, conferma } from "@/components/Conferma";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -72,7 +73,10 @@ export function PerCliente({ operatore: opEsterno, onApri, onClose, iniziale }: 
     try {
       const r = await fetchAPI(`/api/assistenza/clienti/${cliente.id}/riepilogo`, { method: "POST",
         body: JSON.stringify({ schede: scelteVisibili.map((x) => x.id), nota, invia_mail: mail, invia_wa: wa && !cliente.no_whatsapp, allega_pdf: mail && allega, operatore }) });
-      toast.success(`Riepilogo inviato · mail: ${r.esito.mail || "—"} · WhatsApp: ${r.esito.whatsapp || "—"}`, { duration: 9000 });
+      // 14/12/2026 (lotto 3 punto 7): verde solo se la mail/il WhatsApp chiesti sono partiti davvero
+      const testo = `mail: ${r.esito?.mail || "—"} · WhatsApp: ${r.esito?.whatsapp || "—"}`;
+      if (r.esito && esitoTuttoOk(r.esito)) toast.success(`Riepilogo inviato · ${testo}`, { duration: 9000 });
+      else toast.error(`Riepilogo NON partito del tutto · ${testo}`, { duration: 15000, closeButton: true });
     } catch (e) { toastErrore(e); } finally { setBusy(false); }
   }
 

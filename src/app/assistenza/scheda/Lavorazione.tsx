@@ -13,7 +13,9 @@ import { Campo, Pill, Scelta, Sezione, area, campo } from "./ui";
 
 type V = <K extends keyof Scheda>(k: K) => Scheda[K] | undefined;
 
-export function Lavorazione({ s, v, set, ro, tecnici, busy, onNonFatta, onPressoCliente }: { s: Scheda; v: V; set: (k: keyof Scheda, val: unknown) => void; ro: boolean; tecnici: string[]; busy: boolean;
+// 14/12/2026 (D7, lotto 3 punto 6): `roImporti` = scheda pagata/fatturata per l'operatore → testo della lavorazione, totale e voci
+// in sola lettura (il server li rifiuta comunque, 409); il resto (tecnici, note interne, presso il cliente) resta com'era.
+export function Lavorazione({ s, v, set, ro, roImporti = false, tecnici, busy, onNonFatta, onPressoCliente }: { s: Scheda; v: V; set: (k: keyof Scheda, val: unknown) => void; ro: boolean; roImporti?: boolean; tecnici: string[]; busy: boolean;
   onNonFatta: (chiave: string, nonFatta: boolean) => void;
   onPressoCliente: (azione: "riconsegnato" | "annulla" | "richiedi" | "riportato") => void;
 }) {
@@ -34,13 +36,13 @@ export function Lavorazione({ s, v, set, ro, tecnici, busy, onNonFatta, onPresso
     <Sezione titolo="Lavorazione" icona={<Wrench />} sottotitolo={s.preventivo_stato === "accettato" ? <Pill tono="verde">in riparazione</Pill> : null}>
       <datalist id="tecnici-assistenza">{tecnici.map((t) => <option key={t} value={t} />)}</datalist>
       <div className="space-y-3">
-        <VociLavorazione voci={s.voci_lavorazione || []} modificabile={!ro && s.stato === "accettato" && s.riparazione_stato !== "non_riparabile"} busy={busy} onNonFatta={onNonFatta} />
+        <VociLavorazione voci={s.voci_lavorazione || []} modificabile={!ro && !roImporti && s.stato === "accettato" && s.riparazione_stato !== "non_riparabile"} busy={busy} onNonFatta={onNonFatta} />
         {/* 26/10/2026 (Christian): la lavorazione a tutta larghezza (prima stava accanto alla colonna stretta) */}
         <div className="grid gap-3">
           <div className="space-y-2">
           <Campo label="Lavorazione effettuata (va al cliente)" aiuto={s.preventivo_stato === "accettato" ? "Precompilata con l'ipotesi accettata e il suo importo: correggi se serve." : undefined}>
             {/* 26/10/2026 (Christian, 63079): riquadro grande, si legge tutto il testo (anche le righe lunghe) */}
-            <textarea className={`${area} min-h-[160px] resize-y text-[14px] leading-relaxed`} disabled={ro} value={(v("lavorazione") as string) || ""} onChange={(e) => set("lavorazione", e.target.value)}
+            <textarea className={`${area} min-h-[160px] resize-y text-[14px] leading-relaxed`} disabled={ro || roImporti} value={(v("lavorazione") as string) || ""} onChange={(e) => set("lavorazione", e.target.value)}
               rows={Math.min(40, Math.max(6, String(v("lavorazione") || "").split("\n").reduce((n, r) => n + Math.max(1, Math.ceil(r.length / 120)), 0) + 1))} />
           </Campo>
           {/* 26/10/2026 (Christian, 63123): AirPods con cuffia o custodia sostituita → il cliente deve disassociarle e riassociarle */}
@@ -54,7 +56,7 @@ export function Lavorazione({ s, v, set, ro, tecnici, busy, onNonFatta, onPresso
           {/* 04/11/2026 (Christian): totali su una riga, non uno sopra l'altro */}
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <Campo label="Totale lavorazione € (IVA compresa)">
-              <input className={`${campo} text-right font-semibold`} inputMode="decimal" disabled={ro} value={v("totale_lavorazione") ?? ""} onChange={(e) => set("totale_lavorazione", pulisciImporto(e.target.value))} />
+              <input className={`${campo} text-right font-semibold`} inputMode="decimal" disabled={ro || roImporti} value={v("totale_lavorazione") ?? ""} onChange={(e) => set("totale_lavorazione", pulisciImporto(e.target.value))} />
             </Campo>
             {/* 15/11/2026 (piano 5.3, backend 16f64e1): l'acconto non si cambia più dal salvataggio della scheda (400): si registra con «Acconto» */}
             <Campo label="Acconto €">
