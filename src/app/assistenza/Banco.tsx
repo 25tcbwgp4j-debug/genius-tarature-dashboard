@@ -12,6 +12,8 @@ import { Loader2, PanelLeftClose, PanelLeftOpen, Plus, RotateCcw, Search, Users,
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useOperatore } from "@/components/Operatore";
+import { scegli } from "@/components/Conferma";
+import { puoLasciareLaScheda } from "@/lib/bozzaScheda";
 import { toastErrore } from "@/lib/errori";
 import { assRichiestaCollega, type Richiesta, STATI_RIPARAZIONE, assConfig, assCruscotto, assElenco, assElencoFase, assPerNumero, nomeTecnico, type AvvisoDashboard, type NotificaGestire, type ConfigAssistenza, type FaseCruscotto, type GruppoCruscotto, type SchedaBreve, type CaricoTecnico } from "@/lib/assistenza";
 import { Cruscotto, nomeFase, vociInEvidenza } from "./Cruscotto";
@@ -191,13 +193,16 @@ export function Banco() {
   // vecchie da ripercorrere con «Indietro».
   const apertaRef = useRef<string | null>(null);
   apertaRef.current = aperta;
-  const apri = useCallback((id: string) => {
+  // 14/12/2026 (lotto 3 punto 1): con modifiche non salvate nella scheda aperta si chiede prima «Salva e continua /
+  // Esci senza salvare / Resta sulla scheda» (prima la bozza si perdeva senza avviso)
+  const apri = useCallback(async (id: string) => {
+    if (!(await puoLasciareLaScheda(scegli, id))) return;
     const url = `/assistenza?id=${id}`;
     if (apertaRef.current) router.replace(url); else router.push(url);
     // 15/11/2026 (piano 2.2): scorre <main> (la pagina ha altezza fissa), non più la finestra
     setAperta(id); document.getElementById("contenuto")?.scrollTo({ top: 0 });
   }, [router]);
-  const chiudi = useCallback(() => { setAperta(null); router.replace("/assistenza"); }, [router]);
+  const chiudi = useCallback(async () => { if (!(await puoLasciareLaScheda(scegli))) return; setAperta(null); router.replace("/assistenza"); }, [router]);
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {

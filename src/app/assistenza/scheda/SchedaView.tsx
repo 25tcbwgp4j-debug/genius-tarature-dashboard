@@ -4,7 +4,9 @@
 // barra di avanzamento con il prossimo passo, cliente con scheda completa dalla rubrica, apparecchio a menu,
 // preventivo dalle voci del modello, lavorazione, documenti/pagamento/corriere, comunicazioni e registro.
 // Tastiera: Ctrl/Cmd+S salva · Alt+← / Alt+→ scheda precedente/successiva.
+import { euro as euroFmt } from "@/lib/formato";
 import { puoAggiornareSenzaDisturbo } from "@/lib/polling";
+import { bozzaDopoRicarica, puoLasciareLaScheda, registraSchedaAperta } from "@/lib/bozzaScheda";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -12,7 +14,7 @@ import {
   ArrowLeft, ArrowRight, Copy, Download, FileText, Loader2, Mail, MessageSquareText, Package, Printer, RefreshCw, RotateCcw, Save, Tag, Trash2, UserRound,
   ChevronRight, ChevronDown, MoreHorizontal, NotebookPen, Plus, Send,
 } from "lucide-react";
-import { chiediTesto, conferma } from "@/components/Conferma";
+import { chiediTesto, conferma, scegli } from "@/components/Conferma";
 import { Button } from "@/components/ui/button";
 import { SceltaOperatore, type Operatore, chiediOperatore } from "@/components/Operatore";
 import { schedaPagata } from "@/components/DopoBonifico";
@@ -126,7 +128,7 @@ function DialogoRichiesta({ sigla, onClose, onSalva }: { sigla: string; onClose:
   const [canale, setCanale] = useState("whatsapp");
   const [busy, setBusy] = useState(false);
   return (
-    <Modale titolo={`📝 Richiesta del cliente — scheda ${sigla}`} onClose={onClose} piedi={<>
+    <Modale bloccato={!!busy} titolo={`📝 Richiesta del cliente — scheda ${sigla}`} onClose={onClose} piedi={<>
       <Button variant="outline" onClick={onClose}>Indietro</Button>
       <Button disabled={busy || testo.trim().length < 3} onClick={async () => { setBusy(true); try { if (await onSalva({ testo: testo.trim(), canale })) onClose(); } finally { setBusy(false); } }}>
         {busy && <Loader2 className="animate-spin" />}Registra la richiesta</Button></>}>
@@ -196,9 +198,13 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
   const tecnici = (cfg?.tecnici || []).filter((t) => t.attivo !== false);
   const admin = !!cfg?.admin;
 
-  const ricarica = useCallback(() => assScheda(id).then((x) => { setS(x); setB({}); }).catch(toastErrore), [id]);
+  // 14/12/2026 (lotto 3 punto 1): le riletture dopo un'azione (notifiche, promemoria, etichette, GSX…) NON azzerano più la
+  // bozza: si tolgono solo i campi che il server ha ormai uguali. Azzera la bozza solo ricaricaScartando (409 «qualcuno
+  // ha modificato la scheda», «Ricarica» a mano confermata, «Esci senza salvare»).
+  const ricarica = useCallback(() => assScheda(id).then((x) => { setS(x); setB((bz) => bozzaDopoRicarica(bz, x as unknown as Record<string, unknown>)); }).catch(toastErrore), [id]);
+  const ricaricaScartando = useCallback(() => assScheda(id).then((x) => { setS(x); setB({}); }).catch(toastErrore), [id]);
   // 15/11/2026 (piano 5.2): scheda aperta → le scritture mandano X-Scheda-Versione; sul 409 dialogo «ricarica» con il testo da copiare
-  const { nonSalvato, chiudiNonSalvato } = useSchedaCambiata(id, b as Record<string, unknown>, ricarica);
+  const { nonSalvato, chiudiNonSalvato } = useSchedaCambiata(id, b as Record<string, unknown>, ricaricaScartando);
   useEffect(() => { ricarica(); }, [ricarica]);
   // linguetta della fase: all'apertura e quando la scheda cambia fase (es. dopo «ACCETTATO» si passa a Lavorazione)
   useEffect(() => {
@@ -350,6 +356,35 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [salva, s, onApri]);
+
+  // 14/12/2026 (lotto 3 punto 1): la scheda aperta si registra, così il Banco chiede «Salva / Esci senza salvare / Resta»
+  // prima di passare a un'altra scheda (frecce, Alt+←/→, elenco, numero) o di tornare all'elenco
+  const rifBozza = useRef({ sporca, salva, sigla: s?.sigla || "" });
+  useEffect(() => { rifBozza.current = { sporca, salva, sigla: s?.sigla || "" }; });
+  useEffect(() => registraSchedaAperta({
+    id, get sigla() { return rifBozza.current.sigla; }, sporca: () => rifBozza.current.sporca,
+    salva: () => rifBozza.current.salva(true), scarta: () => setB({}),
+  }), [id]);
+  // link interni (menu, notifiche, «apri scheda» dentro un avviso) con modifiche non salvate: prima la stessa domanda.
+  // Il browser avvisa già da solo su ricarica/chiusura della pagina (beforeunload, qui sotto).
+  useEffect(() => {
+    if (!sporca) return;
+    const clic = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as HTMLElement | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
+      const u = new URL(a.href, window.location.href);
+      if (u.origin !== window.location.origin || (u.pathname === window.location.pathname && u.search === window.location.search)) return;
+      e.preventDefault(); e.stopPropagation();
+      puoLasciareLaScheda(scegli, u.searchParams.get("id") || undefined).then((ok) => { if (ok) router.push(u.pathname + u.search + u.hash); });
+    };
+    document.addEventListener("click", clic, true);
+    return () => document.removeEventListener("click", clic, true);
+  }, [sporca, router]);
+  async function ricaricaAMano() {
+    if (sporca && !(await conferma({ titolo: "Ricaricare la scheda?", testo: "Ci sono modifiche non salvate: ricaricando si perdono. Per tenerle premi «Indietro» e poi «Salva».", ok: "Ricarica e scarta le modifiche", pericolo: true }))) return;
+    await ricaricaScartando();
+  }
 
   // avviso se si lascia la pagina con modifiche non salvate
   useEffect(() => {
@@ -622,7 +657,7 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
           {s.sola_lettura && <Pill>storica FileMaker</Pill>}
           <span className="hidden min-w-0 truncate text-sm text-muted-foreground md:inline">{s.azienda || s.nominativo} · {s.modello || s.prodotto}</span>
           <div className="ml-auto flex flex-wrap items-center gap-1">
-            <Button size="sm" variant="ghost" className="max-sm:hidden" onClick={ricarica} title="Ricarica" aria-label="Ricarica"><RefreshCw /></Button>
+            <Button size="sm" variant="ghost" className="max-sm:hidden" onClick={ricaricaAMano} title="Ricarica" aria-label="Ricarica"><RefreshCw /></Button>
             {(!ro || soloIntest) && <Button size="sm" disabled={!sporca} onClick={() => salva()} title="Ctrl/Cmd+S"><Save />Salva{sporca ? " *" : ""}</Button>}
           </div>
         </div>
@@ -799,7 +834,7 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
       {/* 27/10/2026 (Christian, 63228): messaggio di passaggio tra tecnici, in pop-up finché non lo si segna letto */}
       {s.passaggio && !s.passaggio.letto_il && !passaggioChiuso && (
         // 27/10/2026: la X lo chiude solo su questo computer (resta da leggere per il tecnico); «Ho letto» lo chiude per tutti
-        <Modale titolo={`📨 Messaggio di ${s.passaggio.da} per ${s.passaggio.a} — scheda ${s.sigla}`} onClose={() => chiudiPassaggio()}
+        <Modale bloccato={!!busy} titolo={`📨 Messaggio di ${s.passaggio.da} per ${s.passaggio.a} — scheda ${s.sigla}`} onClose={() => chiudiPassaggio()}
           piedi={<>
             <Button variant="outline" onClick={() => chiudiPassaggio()}>Chiudi (non sono {s.passaggio.a})</Button>
             <Button onClick={async () => {
@@ -847,7 +882,7 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
       {!ro && !["consegnato", "annullata"].includes(st) && !s.conto_vendita && s.anagrafica?.spedizione_tipo_default && (!s.spedizione_tipo || s.spedizione_tipo === "nessuna") && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border-2 border-red-400 bg-red-50 px-3 py-2 text-sm text-red-950 dark:bg-red-950/30 dark:text-red-100">
           <b>⚠️ Mancano le spese di spedizione:</b> questo cliente ha le spedizioni con il NOSTRO corriere
-          ({s.anagrafica.spedizione_tipo_default === "ar" ? "A/R" : s.anagrafica.spedizione_tipo_default === "solo_ritorno" ? "solo ritorno" : "solo ritiro"} € {Number(s.anagrafica.spedizione_importo_default || 0) || (s.anagrafica.spedizione_tipo_default === "ar" ? 28 : 14)}).
+          ({s.anagrafica.spedizione_tipo_default === "ar" ? "A/R" : s.anagrafica.spedizione_tipo_default === "solo_ritorno" ? "solo ritorno" : "solo ritiro"} {euroFmt(Number(s.anagrafica.spedizione_importo_default || 0) || (s.anagrafica.spedizione_tipo_default === "ar" ? 28 : 14))}).
           <span className="text-xs">Se è una spedizione combinata già addebitata su un&apos;altra scheda, ignora.</span>
           <Button size="sm" className="ml-auto" disabled={!!busy} onClick={async () => {
             if (!operatore) { chiediOperatore(); return; }
@@ -1097,7 +1132,7 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
         return r ? (r.esito as Esito) : null;
       }} />}
       {dlg?.k === "trova_ostativo" && (
-        <Modale titolo="🔒 «Trova il mio» è ATTIVO (verificato da Apple)" onClose={() => setDlg(null)} piedi={<>
+        <Modale bloccato={!!busy} titolo="🔒 «Trova il mio» è ATTIVO (verificato da Apple)" onClose={() => setDlg(null)} piedi={<>
           <Button variant="outline" onClick={() => setDlg(null)}>Decido dopo</Button>
           <Button variant="outline" disabled={!!busy} data-testid="trova-non-ostativo" onClick={async () => {
             if (await azione("trova", { azione: "non_necessario" }, "«Trova il mio» non ostativo: si procede")) setDlg(null);
@@ -1117,7 +1152,7 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
         </Modale>
       )}
       {dlg?.k === "trova_dopo_preventivo" && (
-        <Modale titolo="«Trova il mio» è attivo" onClose={() => setDlg(null)} piedi={<>
+        <Modale bloccato={!!busy} titolo="«Trova il mio» è attivo" onClose={() => setDlg(null)} piedi={<>
           <Button variant="outline" onClick={() => setDlg(null)}>Non ora</Button>
           <Button disabled={!!busy} onClick={async () => {
             if (await azione("trova", { azione: "invia" }, "Istruzioni «Trova il mio» inviate")) setDlg(null);   // qui Apple l'ha già verificato attivo

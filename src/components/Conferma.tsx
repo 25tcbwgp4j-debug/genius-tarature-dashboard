@@ -25,6 +25,8 @@ type Richiesta = {
   spunta?: string;
   /** 15/11/2026 (piano 5.2): testo in sola lettura da copiare (es. quello che l'operatore stava scrivendo prima del 409) */
   daCopiare?: string;
+  /** 14/12/2026 (lotto 3 punto 1): terzo pulsante (es. «Esci senza salvare»); se premuto la promessa dà "altro" */
+  altro?: string;
   risolvi: (v: string | boolean | null) => void;
 };
 
@@ -43,6 +45,12 @@ function apri(r: Omit<Richiesta, "id" | "risolvi">): Promise<string | boolean | 
 /** Conferma con i pulsanti dell'app. Restituisce true solo se si preme il pulsante di conferma. */
 export async function conferma(o: { titolo: string; testo?: string; ok?: string; annulla?: string; pericolo?: boolean; spunta?: string; daCopiare?: string }): Promise<boolean> {
   return (await apri(o)) === true;
+}
+
+/** Scelta a tre pulsanti: "ok" (conferma), "altro" (terzo pulsante), null (Indietro/Esc). */
+export async function scegli(o: { titolo: string; testo?: string; ok: string; altro: string; annulla?: string; pericolo?: boolean }): Promise<"ok" | "altro" | null> {
+  const v = await apri(o);
+  return v === true ? "ok" : v === "altro" ? "altro" : null;
 }
 
 /** Testo da scrivere (motivo, nota…). null = annullato; con `obbligatorio` il pulsante resta spento finché è vuoto. */
@@ -68,13 +76,17 @@ function Dialogo({ r }: { r: Richiesta }) {
   const [spuntata, setSpuntata] = useState(false);
   const rif = useRef<HTMLTextAreaElement>(null);
   const okRif = useRef<HTMLButtonElement>(null);
-  useEffect(() => { (r.campo ? rif.current : okRif.current)?.focus(); }, [r.campo]);
+  const indietroRif = useRef<HTMLButtonElement>(null);
+  // 14/12/2026 (lotto 3 punto 2): nei dialoghi di PERICOLO il cursore parte su «Indietro», così un Invio dello scanner
+  // (o della tastiera) non conferma da solo un annullo, una nota di credito, un invio
+  useEffect(() => { (r.campo ? rif.current : r.pericolo ? indietroRif.current : okRif.current)?.focus(); }, [r.campo, r.pericolo]);
   const chiudi = (v: string | boolean | null) => { coda = coda.filter((x) => x.id !== r.id); avvisa(); r.risolvi(v); };
   const bloccato = (!!r.campo?.obbligatorio && testo.trim().length < 3) || (!!r.spunta && !spuntata);
   const conferma = () => { if (!bloccato) chiudi(r.campo ? testo.trim() : true); };
   return (
     <Modale titolo={r.titolo} onClose={() => chiudi(null)} piedi={<>
-      <Button variant="outline" onClick={() => chiudi(null)}>{r.annulla || "Indietro"}</Button>
+      <Button ref={indietroRif} variant="outline" onClick={() => chiudi(null)}>{r.annulla || "Indietro"}</Button>
+      {r.altro && <Button variant="outline" className="border-red-300 text-red-700 dark:text-red-300" onClick={() => chiudi("altro")}>{r.altro}</Button>}
       <Button ref={okRif} variant={r.pericolo ? "destructive" : "default"} disabled={bloccato} onClick={conferma}>{r.ok || "Conferma"}</Button>
     </>}>
       {r.testo && <p className="whitespace-pre-line text-sm">{r.testo}</p>}

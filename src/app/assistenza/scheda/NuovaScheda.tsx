@@ -145,10 +145,11 @@ export function NuovaScheda({ cfg, operatore, setOperatore, onClose, onCreata, o
     <Campo label={l}><input className={campo} value={cli[k]} onChange={(e) => setCli((x) => ({ ...x, [k]: e.target.value }))} {...extra} /></Campo>
   );
   return (
-    <Modale titolo="Nuova scheda di assistenza" onClose={onClose} largo
+    // 14/12/2026 (lotto 3 punto 2): modulo lungo → Esc e clic fuori non lo chiudono (si perdeva tutto); si esce con X o Annulla
+    <Modale bloccato={!!busy} protetto titolo="Nuova scheda di assistenza" onClose={onClose} largo
       piedi={<>
         <span className="mr-auto hidden text-xs text-muted-foreground sm:block">Ctrl/Cmd+Invio per creare</span>
-        <Button variant="outline" onClick={onClose}>Annulla</Button>
+        <Button variant="outline" disabled={busy} onClick={onClose}>Annulla</Button>
         <Button disabled={busy || !operatore} onClick={() => crea()}>{busy ? <Loader2 className="animate-spin" /> : <Plus />}Crea scheda</Button></>}>
       <div className="space-y-4" onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !e.repeat) crea(); }}>
         <div className="grid gap-5 lg:grid-cols-2">

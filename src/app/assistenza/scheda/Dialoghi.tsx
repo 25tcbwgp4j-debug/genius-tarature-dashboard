@@ -11,6 +11,7 @@ import { useChiaveIncasso } from "@/lib/useChiaveIncasso";
 import { headerIdempotenza } from "@/lib/idempotenza";
 import { accessoriDaRiconsegnare, assAnteprimaMail, assAzione, assProntoControlli, type ProntoControlli, assDocUrl, assStessoModello, CANALI_OK_SCRITTO, dataOra, documentoDaConvertire, eur, lordoPaypal, pagaFineMese, type DocPdf, type PaypalFee, type Esito, type Scheda, type SchedaBreve } from "@/lib/assistenza";
 import { blocchi, ipotesiDelBlocco, isActive, num, parseEstimate, rowTotal, type EstimateLine } from "@/lib/assistenza-preventivo";
+import { parseDec, pulisciImporto } from "@/lib/importi";
 import { copia } from "./Comunicazioni";
 import { Campo, Modale, Pill, Scelta, area, campo } from "./ui";
 import { chiediTesto, conferma } from "@/components/Conferma";
@@ -187,7 +188,7 @@ export function DialogoInvio({ s, tipo, onClose, onInvia, admin = false }: { s: 
     } finally { setBusy(false); }
   }
   return (
-    <Modale titolo={`${TITOLI[tipo]} — scheda ${s.sigla}`} onClose={onClose} largo
+    <Modale bloccato={!!busy} titolo={`${TITOLI[tipo]} — scheda ${s.sigla}`} onClose={onClose} largo
       piedi={fatto ? <Button onClick={onClose}>Chiudi</Button> : <><Button variant="outline" onClick={onClose}>Annulla</Button>
         <Button disabled={busy || (!mail && !wa && (!programmabile || q.quando !== "adesso")) || (programmabile && q.quando !== "adesso" && (!programma || q.passato))} onClick={() => invia()}>{busy ? <Loader2 className="animate-spin" /> : <Send />}
           {programma ? `PROGRAMMA l'invio (${quandoBreve(programma)})` : mail && wa ? "Invia mail + WhatsApp" : mail ? "Invia solo mail" : wa ? "Solo WhatsApp" : "Registra senza inviare"}</Button></>}>
@@ -271,7 +272,7 @@ export function DialogoEsito({ s, righe, onClose, onEsito, admin = false }: { s:
   // valido quello già accettato) oppure tutto (il cliente non vuole più nessuna lavorazione)
   const totAcc = righe.filter((r) => (r.b ?? 0) < b && isActive(r)).reduce((t, r) => t + rowTotal(r), 0);
   return (
-    <Modale titolo={`Risposta del cliente${b > 0 ? " al preventivo aggiuntivo" : ""} — scheda ${s.sigla}`} onClose={onClose}
+    <Modale bloccato={!!busy} titolo={`Risposta del cliente${b > 0 ? " al preventivo aggiuntivo" : ""} — scheda ${s.sigla}`} onClose={onClose}
       piedi={b > 0 ? <>
         <Button variant="outline" className="mr-auto text-red-700" disabled={busy} onClick={async () => { if (await conferma({ titolo: "Il cliente rifiuta TUTTO?", testo: "Anche il preventivo già accettato. La scheda diventa «rifiutato · da restituire».", ok: "Rifiuta tutto", pericolo: true })) vai("rifiutato", true); }}>Rifiuta TUTTO</Button>
         <Button variant="outline" className="border-red-300 text-red-700" disabled={busy} onClick={() => vai("rifiutato")}>Rifiuta solo l&apos;aggiuntivo</Button>
@@ -373,6 +374,8 @@ export function DialogoPronto({ s, lavorazione, totale, onClose, onInvia, paypal
   // 05/12/2026 (revisione Apple): stessa lettura del backend (leggiImporto): prima «1.200» senza virgola = 1,20 € e il PRONTO
   // partiva al cliente con 1,20 €
   const totNum = num(tot);
+  // 14/12/2026 (lotto 3 punto 5): un totale scritto male («1.200.50», «12a») NON vale 0 («nulla da pagare»): errore e pulsante spento
+  const totErrato = String(tot).trim() !== "" && Number.isNaN(parseDec(tot));
   const gratis = totNum - (Number(s.acconto) || 0) <= 0.009 || !!s.pagata;
   // 16/11/2026 (Christian, 63401): due ipotesi sommate (998 invece di 419) → il totale non può superare il preventivo
   // accettato senza la conferma esplicita (lo controlla anche il backend: blocco «importo»)
@@ -395,9 +398,9 @@ export function DialogoPronto({ s, lavorazione, totale, onClose, onInvia, paypal
     } finally { setBusy(false); }
   }
   return (
-    <Modale titolo={`PRONTO — scheda ${s.sigla}`} onClose={onClose} largo
+    <Modale bloccato={!!busy} titolo={`PRONTO — scheda ${s.sigla}`} onClose={onClose} largo
       piedi={fatto ? <Button onClick={onClose}>Chiudi</Button> : <><Button variant="outline" onClick={onClose}>Annulla</Button>
-        <Button disabled={busy || bloccato || (sopraPreventivo && !confImp) || (quando !== "adesso" && (!programma || passato))} onClick={invia}>{busy && <Loader2 className="animate-spin" />}{programma ? `PROGRAMMA il pronto (${new Date(programma).toLocaleString("it-IT", { timeZone: "Europe/Rome", weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })})` : `PRONTO${mail || wa ? " e avvisa il cliente" : ""}`}</Button></>}>
+        <Button disabled={busy || bloccato || totErrato || (sopraPreventivo && !confImp) || (quando !== "adesso" && (!programma || passato))} onClick={invia}>{busy && <Loader2 className="animate-spin" />}{programma ? `PROGRAMMA il pronto (${new Date(programma).toLocaleString("it-IT", { timeZone: "Europe/Rome", weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })})` : `PRONTO${mail || wa ? " e avvisa il cliente" : ""}`}</Button></>}>
       {fatto ? <div className="space-y-3"><EsitoInvio e={fatto} />
         </div> : (
         <div className="space-y-3">
@@ -454,8 +457,9 @@ export function DialogoPronto({ s, lavorazione, totale, onClose, onInvia, paypal
               {!gratis && pagEff === "paypal" && <span className="mt-1 block rounded bg-sky-50 px-1 text-xs text-sky-900 dark:bg-sky-950/40 dark:text-sky-100">
                 PayPal: si chiede {paypalFee ? eur(lordoPaypal(totNum - (Number(s.acconto) || 0), paypalFee)) : "il saldo + la commissione"} (saldo + commissione PayPal{paypalFee ? ` ${String(paypalFee.pct).replace(".", ",")}% + ${eur(paypalFee.fisso)}` : ""}: a noi arriva netto il saldo); mail, WhatsApp e PDF del consuntivo si rifanno con PayPal{s.pagamento_abituale === "paypal" ? " · cliente che paga di solito con PayPal" : ""}</span>}
             </Campo>
-            <Campo label="Totale € (IVA compresa)"><input className={`${campo} text-right font-semibold`} inputMode="decimal" value={tot} onChange={(e) => setTot(e.target.value)} />
-              <span className="mt-1 block text-right text-sm font-semibold">{eur(totNum)}</span>
+            <Campo label="Totale € (IVA compresa)"><input className={`${campo} text-right font-semibold ${totErrato ? "border-2 border-red-500" : ""}`} aria-invalid={totErrato || undefined} inputMode="decimal" value={tot} onChange={(e) => setTot(e.target.value)} />
+              {totErrato ? <span className="mt-1 block text-right text-sm font-semibold text-red-700 dark:text-red-300" role="alert">Totale non leggibile: scrivi ad esempio 1200,50</span>
+                : <span className="mt-1 block text-right text-sm font-semibold">{eur(totNum)}</span>}
               {ricavato && <span className="mt-1 block rounded bg-amber-100 px-1 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">Ricavato dalle voci accettate del preventivo + spedizione (i totali della scheda erano vuoti): controllalo</span>}</Campo>
             <Campo label="Esito">
               <select className={campo} value={esito} onChange={(e) => setEsito(e.target.value)}><option value="EFFETTUATO">Effettuato</option><option value="NEGATIVO">Negativo</option></select>
@@ -500,17 +504,20 @@ export function DialogoPagato({ s, onClose, onPagato, onCassa, admin = false }: 
   const daCassa = modo === "contanti" || modo === "pos";
   async function vai(forza = false) {
     if (!modo) { toast.error("Scegli come è stato pagato: contanti, POS, bonifico o PayPal"); return; }
+    // 14/12/2026 (lotto 3 punto 5): importo letto con il lettore unico; scritto male = errore, non 0
+    const impNum = parseDec(imp);
+    if (impNum !== null && Number.isNaN(impNum)) { toast.error("Importo non leggibile: scrivi ad esempio 120,50"); return; }
     setBusy(true);
     try {
-      const corpo: Record<string, unknown> = { pagamento_modo: modo, importo: imp, data, nota, ...(forza ? { forza: true, forza_motivo: forzaMotivo.trim() } : {}) };
-      if (await onPagato(corpo, headerIdempotenza(chiave, `${modo}-${Math.round(Number(imp || 0) * 100)}${forza ? "-forza" : ""}`))) onClose();
+      const corpo: Record<string, unknown> = { pagamento_modo: modo, importo: impNum ?? "", data, nota, ...(forza ? { forza: true, forza_motivo: forzaMotivo.trim() } : {}) };
+      if (await onPagato(corpo, headerIdempotenza(chiave, `${modo}-${Math.round((impNum || 0) * 100)}${forza ? "-forza" : ""}`))) onClose();
     } catch (e) {
       if (codiceErrore(e) === "pagamento_dalla_cassa") setDallaCassa((e as Error).message);
       else toastErrore(e);
     } finally { setBusy(false); }
   }
   return (
-    <Modale titolo={`Pagamento ricevuto — scheda ${s.sigla}`} onClose={onClose}
+    <Modale bloccato={!!busy} titolo={`Pagamento ricevuto — scheda ${s.sigla}`} onClose={onClose}
       piedi={<><Button variant="outline" onClick={onClose}>Annulla</Button>
         {daCassa
           ? <Button disabled={!onCassa} onClick={() => onCassa?.()} data-testid="vai-alla-cassa">Vai alla cassa</Button>
@@ -518,7 +525,7 @@ export function DialogoPagato({ s, onClose, onPagato, onCassa, admin = false }: 
       <div className="space-y-3">
         <Campo label="Come è stato pagato *"><Scelta valore={modo} opzioni={[["contanti", "Contanti"], ["pos", "POS"], ["bonifico", "Bonifico"], ["paypal", "PayPal"]]} onChange={(x) => { setModo(x); setDallaCassa(null); }} /></Campo>
         <div className="flex flex-wrap gap-3">
-          <Campo label="Importo €"><input className={`${campo} w-40 text-right`} inputMode="decimal" value={imp} onChange={(e) => setImp(e.target.value.replace(",", "."))} /></Campo>
+          <Campo label="Importo €"><input className={`${campo} w-40 text-right`} inputMode="decimal" value={imp} onChange={(e) => setImp(pulisciImporto(e.target.value))} /></Campo>
           <Campo label="Data del pagamento"><input type="date" className={`${campo} w-44`} value={data} onChange={(e) => setData(e.target.value)} /></Campo>
         </div>
         <Campo label="Riferimento (facoltativo)"><input className={campo} value={nota} placeholder="es. bonifico di …, transazione PayPal …" onChange={(e) => setNota(e.target.value)} /></Campo>
@@ -566,7 +573,7 @@ export function DialogoChiudiTutto({ s, onClose, onChiudi, admin = false }: { s:
     } finally { setBusy(false); }
   }
   return (
-    <Modale titolo={`Già fatto tutto — chiudi la scheda ${s.sigla}`} onClose={onClose}
+    <Modale bloccato={!!busy} titolo={`Già fatto tutto — chiudi la scheda ${s.sigla}`} onClose={onClose}
       piedi={<><Button variant="outline" onClick={onClose}>Annulla</Button><Button disabled={busy || !fuoriPronto} onClick={() => vai()}>{busy && <Loader2 className="animate-spin" />}Chiudi la scheda</Button></>}>
       <div className="space-y-3 text-sm">
         {(fuori || serveTitolare) && (
@@ -611,7 +618,7 @@ export function DialogoSaltaPreventivo({ s, admin, onClose, onSalta }: { s: Sche
     finally { setBusy(false); }
   }
   return (
-    <Modale titolo={`Saltare il preventivo — scheda ${s.sigla}`} onClose={onClose}
+    <Modale bloccato={!!busy} titolo={`Saltare il preventivo — scheda ${s.sigla}`} onClose={onClose}
       piedi={<><Button variant="outline" onClick={onClose}>Annulla</Button><Button disabled={busy} onClick={vai}>{busy && <Loader2 className="animate-spin" />}Salta il preventivo</Button></>}>
       <div className="space-y-3 text-sm">
         <p className="text-muted-foreground">Il preventivo si considera <b>accettato</b> senza inviarlo al cliente e si passa alla riparazione.{serveOk ? ` Totale ${eur(s.preventivo_totale)}: serve l'ok del cliente per iscritto.` : " Preventivo a € 0 (garanzia, cortesia): l'ok scritto non è obbligatorio."}</p>
@@ -690,7 +697,7 @@ export function DialogoConsegna({ s, admin = false, onClose, onConsegna, onScont
       <span className={`flex size-6 items-center justify-center rounded-full text-xs ${fatto ? "bg-emerald-600 text-white" : "bg-muted text-foreground"}`}>{fatto ? "✓" : n}</span>{titolo}
     </div>);
   return (
-    <Modale titolo={`Incassa e consegna — scheda ${s.sigla}`} onClose={onClose} piedi={<>
+    <Modale bloccato={!!busy} titolo={`Incassa e consegna — scheda ${s.sigla}`} onClose={onClose} piedi={<>
       <Button variant="outline" onClick={onClose}>Indietro</Button>
       <Button disabled={busy || !pronta} onClick={() => vai(modo)} data-testid="conferma-consegna">{busy && <Loader2 className="animate-spin" />}Conferma consegna</Button>
     </>}>
@@ -828,7 +835,7 @@ export function DialogoCorriere({ s, operatore, iniziale = "riconsegna", onClose
     ["ritiro", "Etichetta per farci arrivare il dispositivo", "UPS o DHL: mando al cliente l'etichetta e il corriere ritira da lui · GLS: niente etichetta, l'autista porta la lettera di vettura"],
     ["cliente", "Ritira il corriere del cliente", "il cliente manda il SUO corriere a ritirare da noi: nessuna etichetta nostra"]];
   return (
-    <Modale titolo={`Corriere — scheda ${s.sigla}`} onClose={onClose} largo
+    <Modale bloccato={!!busy} titolo={`Corriere — scheda ${s.sigla}`} onClose={onClose} largo
       piedi={<><Button variant="outline" onClick={onClose}>Annulla</Button>
         {modo === "cliente"
           ? <Button disabled={busy} onClick={async () => { setBusy(true); try { await onCorriereCliente(); } finally { setBusy(false); } }}>Segna: ritira il corriere del cliente</Button>
@@ -940,7 +947,7 @@ export function DialogoCambiaStato({ s, onClose, onConferma }: { s: Scheda; onCl
   const [motivo, setMotivo] = useState("");
   const [busy, setBusy] = useState(false);
   return (
-    <Modale titolo={`Cambia stato — scheda ${s.sigla}`} onClose={onClose}
+    <Modale bloccato={!!busy} titolo={`Cambia stato — scheda ${s.sigla}`} onClose={onClose}
       piedi={<><Button variant="outline" onClick={onClose}>Annulla</Button>
         <Button disabled={busy || !stato || !motivo.trim()} onClick={async () => { setBusy(true); try { if (await onConferma({ stato, motivo })) onClose(); } finally { setBusy(false); } }}>
           {busy && <Loader2 className="animate-spin" />}Riporta la scheda</Button></>}>

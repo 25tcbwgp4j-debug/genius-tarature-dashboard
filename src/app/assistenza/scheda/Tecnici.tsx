@@ -24,7 +24,7 @@ export function DialogoAssegna({ titolo, testo, tecnici, attuale, onClose, onAss
   // 27/10/2026 (Christian, 63228): messaggio al tecnico che riceve il lavoro (pop-up all'apertura + cronologia nelle note)
   const [msg, setMsg] = useState("");
   return (
-    <Modale titolo={titolo} onClose={onClose}>
+    <Modale bloccato={!!busy} titolo={titolo} onClose={onClose}>
       <p className="mb-3 text-sm text-muted-foreground">{testo}</p>
       <label className="mb-3 block text-sm">
         <span className="font-medium">Messaggio per il tecnico</span> <span className="text-xs text-muted-foreground">(cosa è stato fatto, cosa resta da fare — gli compare appena apre la scheda e resta nelle note)</span>
@@ -56,7 +56,7 @@ export function DialogoChiudiVerifica({ s, tecnici, onClose, onChiudi }: {
   const [diagnosi, setDiagnosi] = useState(s.preventivo?.diagnosi || "");
   const [busy, setBusy] = useState(false);
   return (
-    <Modale titolo={`Verifica della scheda ${s.sigla} — ${nomeTecnico(s.tecnico_verifica, tecnici) || "tecnico"}`} onClose={onClose}
+    <Modale bloccato={!!busy} titolo={`Verifica della scheda ${s.sigla} — ${nomeTecnico(s.tecnico_verifica, tecnici) || "tecnico"}`} onClose={onClose}
       piedi={<Button disabled={busy || (!note.trim() && !diagnosi.trim())} onClick={async () => {
         setBusy(true); try { if (await onChiudi({ note_verifica: note, diagnosi })) onClose(); } finally { setBusy(false); }
       }}>{busy ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}Chiudi la verifica → da preventivare</Button>}>
@@ -117,7 +117,7 @@ export function DialogoStatoRiparazione({ stato, serveRicambio, totale, onClose,
   };
   const [titolo, testo, esempio] = testi[stato];
   return (
-    <Modale titolo={titolo} onClose={onClose} piedi={<>
+    <Modale bloccato={!!busy} titolo={titolo} onClose={onClose} piedi={<>
       <Button variant="outline" onClick={onClose}>Annulla</Button>
       <Button disabled={busy || (obbligatoria && !nota.trim())} onClick={async () => {
         setBusy(true);

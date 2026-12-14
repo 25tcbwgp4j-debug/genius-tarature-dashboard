@@ -72,7 +72,7 @@ export function Assistente({ s, operatore, sporca, onEseguito }: { s: Scheda; op
       <Button size="xs" variant="outline" className="border-violet-400 text-violet-800 dark:text-violet-200" onClick={() => setAperto(true)}
         title="Detta o scrivi cosa fare su questa scheda (preventivo, lavorazione, invio): l'assistente propone, tu confermi"><Sparkles />Chiedi a Claude</Button>
       {aperto && (
-        <Modale titolo={`🎙 Chiedi a Claude — scheda ${s.sigla}`} onClose={() => { rec.current?.stop(); setAperto(false); }} largo
+        <Modale bloccato={!!busy} titolo={`🎙 Chiedi a Claude — scheda ${s.sigla}`} onClose={() => { rec.current?.stop(); setAperto(false); }} largo
           piedi={<>
             <Button variant="outline" onClick={() => setAperto(false)}>Chiudi</Button>
             {piano?.firma ? <Button disabled={busy} onClick={esegui}>{busy && <Loader2 className="animate-spin" />}Conferma ed esegui</Button>

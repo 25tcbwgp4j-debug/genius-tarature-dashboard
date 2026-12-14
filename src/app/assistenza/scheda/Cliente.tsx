@@ -98,7 +98,7 @@ export function SchedaClienteModal({ id, iniziale, onClose, onSalvato, onApriSch
   }
   const azienda = f.tipo_cliente === "azienda" || f.tipo_cliente === "rivenditore";
   return (
-    <Modale titolo={id ? `Scheda cliente — ${c?.denominazione || "…"}` : "Nuovo cliente in rubrica"} onClose={onClose} largo
+    <Modale bloccato={!!busy} titolo={id ? `Scheda cliente — ${c?.denominazione || "…"}` : "Nuovo cliente in rubrica"} onClose={onClose} largo
       piedi={<><Button variant="outline" onClick={onClose}>Chiudi</Button>
         <Button disabled={busy || (!!id && !c)} onClick={salva}>{busy && <Loader2 className="animate-spin" />}Salva in rubrica</Button></>}>
       {id && !c ? <div className="p-6 text-center"><Loader2 className="inline animate-spin" /></div> : (

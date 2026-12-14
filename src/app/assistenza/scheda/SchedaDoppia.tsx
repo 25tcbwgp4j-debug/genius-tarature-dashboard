@@ -21,7 +21,7 @@ export function DialogoSchedaDoppia({ esistente, busy, onApri, onCreaComunque, o
 }) {
   const quando = esistente.created_at ? new Date(esistente.created_at).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
   return (
-    <Modale titolo={<span className="flex items-center gap-2"><AlertTriangle className="size-5 text-amber-600" />Esiste già una scheda aperta</span>} onClose={onClose}
+    <Modale bloccato={!!busy} titolo={<span className="flex items-center gap-2"><AlertTriangle className="size-5 text-amber-600" />Esiste già una scheda aperta</span>} onClose={onClose}
       piedi={<>
         <Button variant="outline" onClick={onClose} disabled={busy}>Annulla</Button>
         <Button variant="outline" onClick={onCreaComunque} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Plus />}Crea comunque (è un altro dispositivo)</Button>
@@ -78,7 +78,7 @@ export function DialogoDuplica({ id, sigla, prodotto, operatore, onClose, onFatt
   if (oc && !doppia) {
     const manca = mancaAccettazioneOpencore(ocProvata, ocDati);
     return (
-      <Modale titolo={`Duplica la scheda ${sigla}: controlli OpenCore`} onClose={onClose}
+      <Modale bloccato={!!busy} titolo={`Duplica la scheda ${sigla}: controlli OpenCore`} onClose={onClose}
         piedi={<><Button variant="outline" onClick={onClose} disabled={busy}>Annulla (non creare niente)</Button>
           <Button disabled={busy || manca.length > 0} onClick={() => duplica(oc.identica, oc.forza)}>
             {busy ? <Loader2 className="animate-spin" /> : <Copy />}Crea la scheda</Button></>}>
@@ -88,7 +88,7 @@ export function DialogoDuplica({ id, sigla, prodotto, operatore, onClose, onFatt
   }
   if (doppia) return <DialogoSchedaDoppia esistente={doppia.es} busy={busy} onClose={onClose} onApri={onApri} onCreaComunque={() => duplica(doppia.identica, true)} />;
   return (
-    <Modale titolo={`Duplica la scheda ${sigla}`} onClose={onClose} piedi={<Button variant="outline" onClick={onClose} disabled={busy}>Annulla (non creare niente)</Button>}>
+    <Modale bloccato={!!busy} titolo={`Duplica la scheda ${sigla}`} onClose={onClose} piedi={<Button variant="outline" onClick={onClose} disabled={busy}>Annulla (non creare niente)</Button>}>
       <div className="space-y-2 text-sm">
         <Button className="h-auto w-full justify-start whitespace-normal py-2 text-left" disabled={busy} onClick={() => duplica(true)}>
           {busy ? <Loader2 className="animate-spin" /> : <Copy />}<span><b>Scheda IDENTICA</b><br /><span className="text-xs opacity-90">stesso cliente, stesso dispositivo{prodotto ? ` (${prodotto})` : ""}, difetto e accessori</span></span></Button>

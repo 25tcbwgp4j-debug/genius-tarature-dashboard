@@ -77,7 +77,7 @@ export function PerCliente({ operatore: opEsterno, onApri, onClose, iniziale }: 
   }
 
   return (
-    <Modale titolo={<span className="inline-flex items-center gap-2"><Users className="size-4" />Schede aperte per cliente</span>} onClose={onClose} largo>
+    <Modale bloccato={!!busy} titolo={<span className="inline-flex items-center gap-2"><Users className="size-4" />Schede aperte per cliente</span>} onClose={onClose} largo>
       <div className="space-y-3">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" />

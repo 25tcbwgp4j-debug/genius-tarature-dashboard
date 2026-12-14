@@ -57,7 +57,7 @@ export function DialogoAcconto({ s, operatore, inizio, onClose, onRichiedi, onSc
   }
 
   return (
-    <Modale titolo={`Acconto — scheda ${s.sigla}`} onClose={onClose}
+    <Modale bloccato={!!busy} titolo={`Acconto — scheda ${s.sigla}`} onClose={onClose}
       piedi={<><Button variant="outline" onClick={onClose}>Annulla</Button>
         {cosa === "invia" && <Button disabled={busy || !valido || (!mail && !wa)} onClick={invia}>{busy ? <Loader2 className="animate-spin" /> : <Send />}Invia la richiesta</Button>}
         {cosa === "incassa" && doc === "scontrino" && <Button disabled={!valido} onClick={() => onScontrino(imp)}><Receipt />Vai alla cassa</Button>}</>}>

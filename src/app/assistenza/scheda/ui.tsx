@@ -1,7 +1,7 @@
 "use client";
 
 // Mattoni comuni della scheda assistenza (05/10/2026): sezioni, campi, finestre, badge. Stile del gestionale (shadcn/tailwind).
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { COLORE_STATO, ETICHETTA_STATO } from "@/lib/assistenza";
@@ -59,20 +59,38 @@ export function Campo({ label, children, className, aiuto }: { label: string; ch
   );
 }
 
-export function Modale({ titolo, onClose, children, largo = false, piedi }: {
+// 14/12/2026 (lotto 3 punto 2): PILA DELLE FINESTRE. Esc chiude solo la finestra in cima (prima chiudeva tutte quelle
+// aperte, es. la conferma e il dialogo sotto). Con `bloccato` (invio in corso) Esc, clic fuori e X non chiudono nulla;
+// con `protetto` (finestra compilata, es. Nuova scheda) Esc e clic fuori non chiudono: si chiude con X o Annulla.
+const pilaModali: symbol[] = [];
+
+export function Modale({ titolo, onClose, children, largo = false, piedi, bloccato = false, protetto = false }: {
   titolo: React.ReactNode; onClose: () => void; children: React.ReactNode; largo?: boolean; piedi?: React.ReactNode;
+  bloccato?: boolean; protetto?: boolean;
 }) {
+  const [io] = useState(() => Symbol("modale"));
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    pilaModali.push(io);
+    return () => { const i = pilaModali.lastIndexOf(io); if (i >= 0) pilaModali.splice(i, 1); };
+  }, [io]);
+  const rif = useRef({ onClose, bloccato, protetto });
+  useEffect(() => { rif.current = { onClose, bloccato, protetto }; });
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || pilaModali[pilaModali.length - 1] !== io) return;
+      e.stopPropagation();
+      if (!rif.current.bloccato && !rif.current.protetto) rif.current.onClose();
+    };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
-  }, [onClose]);
+  }, [io]);
+  const chiudi = () => { if (!bloccato) onClose(); };
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-0 sm:p-4 md:p-8" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" className={cn("flex min-h-full w-full flex-col bg-background shadow-xl sm:min-h-0 sm:rounded-xl sm:border", largo ? "sm:max-w-4xl" : "sm:max-w-xl")}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-0 sm:p-4 md:p-8" onMouseDown={(e) => { if (e.target === e.currentTarget && !protetto) chiudi(); }}>
+      <div role="dialog" aria-modal="true" aria-busy={bloccato || undefined} className={cn("flex min-h-full w-full flex-col bg-background shadow-xl sm:min-h-0 sm:rounded-xl sm:border", largo ? "sm:max-w-4xl" : "sm:max-w-xl")}>
         <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b bg-background/95 px-4 py-3 backdrop-blur sm:rounded-t-xl">
           <h2 className="text-base font-semibold">{titolo}</h2>
-          <button onClick={onClose} aria-label="Chiudi" className="rounded-md p-1.5 hover:bg-muted"><X className="size-4" /></button>
+          <button onClick={chiudi} disabled={bloccato} aria-label="Chiudi" title={bloccato ? "Attendi la fine dell'invio" : undefined} className="rounded-md p-1.5 hover:bg-muted disabled:opacity-40"><X className="size-4" /></button>
         </div>
         <div className="flex-1 p-4">{children}</div>
         {piedi && <div className="sticky bottom-0 flex flex-wrap justify-end gap-2 border-t bg-background/95 px-4 py-3 backdrop-blur sm:rounded-b-xl">{piedi}</div>}

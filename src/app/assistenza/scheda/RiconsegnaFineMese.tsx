@@ -77,7 +77,7 @@ export function RiconsegnaFineMese({ s, operatore, ro, onFatto }: { s: Scheda; o
       <Button size="sm" className="ml-auto bg-indigo-600 text-white hover:bg-indigo-700" onClick={() => { setFattoMese(null); setFattoSped(null); setApri(true); }}>🚗 Riconsegno io</Button>
     </div>
     {apri && (
-      <Modale titolo={`🚗 Riconsegno io — scheda ${s.sigla} · ${s.azienda || s.nominativo || ""}`} onClose={() => setApri(false)}
+      <Modale bloccato={!!busy} titolo={`🚗 Riconsegno io — scheda ${s.sigla} · ${s.azienda || s.nominativo || ""}`} onClose={() => setApri(false)}
         piedi={fatto ? <Button onClick={() => setApri(false)}>Chiudi</Button> : <>
           <Button variant="outline" onClick={() => setApri(false)}>Annulla</Button>
           <Button disabled={busy} onClick={vai}>{busy && <Loader2 className="animate-spin" />}Fai tutto</Button></>}>
