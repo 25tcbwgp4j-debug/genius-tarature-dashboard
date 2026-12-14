@@ -1,4 +1,5 @@
 // Preventivo a righe delle schede di assistenza: portato da genius-lab-dashboard/src/lib/banco/estimate.ts (02/10/2026).
+import { dec0, parseDec } from "./importi"
 // Stesse regole del backend (assistenza_api.totale_righe / testo_righe).
 /**
  * Il preventivo è fatto di righe, non di due caselle.
@@ -40,41 +41,10 @@ export const conQuantita = (r: EstimateLine, q: number): EstimateLine => {
   return { ...r, qta, p: r.pu != null ? Math.round(r.pu * qta * 100) / 100 : r.p }
 }
 
-/** 05/12/2026 (revisione Apple): STESSA regola di backend/importi.py (leggi_importo). Prima qui «1.200» diventava 1,20 €
- *  (il PRONTO partiva al cliente con 1,20 € e lo schermo del preventivo mostrava 1,20 € mentre il backend salvava 1.200 €).
- *  «1.200» · «1.200,00» · «1200,5» · «1200.5» · «€ 1.200,50» → 1200 · 1200 · 1200,5 · 1200,5 · 1200,5.
- *  null = vuoto o senza cifre; NaN = scritto in modo ambiguo («1,2,3», «1.200.50»): chi chiama mostra l'errore. */
-export const leggiImporto = (v: unknown): number | null => {
-  if (v == null || typeof v === 'boolean') return null
-  if (typeof v === 'number') return v
-  let t = String(v).replace(/€|EUR/g, '').replace(/[\s\u00a0']/g, '')
-  if (!t || !/\d/.test(t)) return null
-  const segno = t.startsWith('-') ? -1 : 1
-  t = t.replace(/^[+-]+/, '')
-  if (!/^[\d.,]+$/.test(t) || !/^\d/.test(t)) return NaN
-  const migliaia = (s: string, sep: string) => new RegExp(`^[1-9]\\d{0,2}(?:\\${sep}\\d{3})+$`).test(s)
-  const p = t.includes('.'), c = t.includes(',')
-  if (p && c) {
-    const [dec, mil] = t.lastIndexOf(',') > t.lastIndexOf('.') ? [',', '.'] : ['.', ',']
-    const i = t.lastIndexOf(dec), intero = t.slice(0, i), d = t.slice(i + 1)
-    if (intero.includes(dec) || !/^\d+$/.test(d) || !migliaia(intero, mil)) return NaN
-    return segno * Number(intero.split(mil).join('') + '.' + d)
-  }
-  if (c) {
-    const pezzi = t.split(',')
-    if (pezzi.length === 2) return pezzi[0] && pezzi[1] ? segno * Number(pezzi[0] + '.' + pezzi[1]) : NaN
-    return migliaia(t, ',') ? segno * Number(t.split(',').join('')) : NaN
-  }
-  if (p) {
-    const pezzi = t.split('.')
-    if (pezzi.length === 2) {
-      if (!pezzi[0] || !pezzi[1]) return NaN
-      return segno * (pezzi[1].length === 3 && migliaia(t, '.') ? Number(pezzi[0] + pezzi[1]) : Number(t))
-    }
-    return migliaia(t, '.') ? segno * Number(t.split('.').join('')) : NaN
-  }
-  return segno * Number(t)
-}
+/** 05/12/2026 (revisione Apple): STESSA regola di backend/importi.py (leggi_importo). Prima qui «1.200» diventava 1,20 €.
+ *  14/12/2026 (lotto 3 punto 5): il lettore è uno solo per tutte le pagine, `parseDec` di lib/importi.ts; questo nome resta
+ *  per chi lo usava già. null = vuoto o senza cifre; NaN = scritto in modo ambiguo: chi chiama mostra l'errore. */
+export const leggiImporto = (v: unknown): number | null => parseDec(v)
 
 export const num = (v: unknown): number => {
   const n = leggiImporto(v)
@@ -150,7 +120,7 @@ function readLine(txt: string, opt: number | null): EstimateLine {
   if (/\+\s*IVA/i.test(t)) { iva = true; t = t.replace(/\+\s*IVA/gi, ' ') }
 
   const mP = t.match(/€\s*(\d+(?:[.,]\d+)?)/)              // il primo importo è il prezzo
-  const p = mP ? Math.round(parseFloat(mP[1].replace(',', '.'))) : ''
+  const p = mP ? Math.round(dec0(mP[1])) : ''
   if (mP) t = t.replace(mP[0], ' ')
 
   t = t.replace(/\s+/g, ' ').replace(/^[\s,;.:()-]+|[\s,;.:()-]+$/g, '').trim()

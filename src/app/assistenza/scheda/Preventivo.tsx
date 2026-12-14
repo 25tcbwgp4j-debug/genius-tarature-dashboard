@@ -7,6 +7,7 @@
 // · spedizione a flag (A/R · solo ritiro · solo ritorno, 28 € modificabile), testi standard che si AGGIUNGONO;
 // · preventivo AGGIUNTIVO dopo l'accettazione (nuovo blocco con le sue ipotesi);
 // · pulsante chiaro «INVIA PREVENTIVO» → mail + WhatsApp.
+import { aMeta, dec0, parseDec, pulisciImporto } from "@/lib/importi";
 import { chiediTesto, conferma } from "@/components/Conferma";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -51,7 +52,7 @@ export function Preventivo({ s, attuale, bz, setBz, ro, onInvia, onNotaInterna, 
   const [trovati, setTrovati] = useState<{ preventivi: (SchedaBreve & { preventivo_testo: string | null })[]; sintesi: { n: number; min: number; max: number; mediana: number } | null } | null>(null);
 
 
-  const spedImp = bz.spedizione_tipo && bz.spedizione_tipo !== "nessuna" ? Number(String(bz.spedizione_importo).replace(",", ".")) || 0 : 0;
+  const spedImp = bz.spedizione_tipo && bz.spedizione_tipo !== "nessuna" ? dec0(bz.spedizione_importo) : 0;
   const tot = totaleConSpedizione(righe, spedImp);
 
   // ---- operazioni sulle righe
@@ -243,7 +244,7 @@ export function Preventivo({ s, attuale, bz, setBz, ro, onInvia, onNotaInterna, 
                   onChange={(v) => setBz((x) => ({ ...x, spedizione_tipo: v, spedizione_importo: v === "nessuna" ? x.spedizione_importo : (x.spedizione_importo || spedDefault) }))} />
                 {attiva && (
                   <span className="ml-auto inline-flex items-center gap-1.5 text-sm font-semibold">€
-                    <input className={`${campo} h-9 w-24 text-right text-base font-bold`} disabled={ro} inputMode="decimal" value={bz.spedizione_importo ?? ""} onChange={(e) => setBz((x) => ({ ...x, spedizione_importo: e.target.value.replace(",", ".") }))} />
+                    <input className={`${campo} h-9 w-24 text-right text-base font-bold`} disabled={ro} inputMode="decimal" value={bz.spedizione_importo ?? ""} onChange={(e) => setBz((x) => ({ ...x, spedizione_importo: pulisciImporto(e.target.value) }))} />
                     <span className="text-xs font-normal text-muted-foreground">nel totale</span></span>
                 )}
               </div>
@@ -388,6 +389,9 @@ function Blocco({ b, righe, ro, attivo, onAttiva, upd, togli, setRighe, accettat
 
 function Riga({ r, i, ro, upd, togli, etichetta, soloImponibile }: { r: EstimateLine; i: number; ro: boolean; upd: (i: number, k: keyof EstimateLine, v: unknown) => void; togli: (i: number) => void; etichetta?: string; soloImponibile?: boolean }) {
   const conPrezzo = r.p !== "" && r.p != null;
+  // 14/12/2026 (lotto 3 punto 5): il prezzo resta com'è scritto («1.234,50»); lo leggono parseDec qui e leggi_importo nel
+  // server con la stessa regola. Prima la virgola diventava punto mentre si scriveva e «1.234,5» finiva in «1.234.5» = 0.
+  const prezzoErrato = conPrezzo && typeof r.p === "string" && Number.isNaN(parseDec(r.p)) && !aMeta(r.p);
   const sbagliata = !!soloImponibile && !r.iva && !eArticolo(r) && conPrezzo;
   return (
     <div className="space-y-1">
@@ -406,7 +410,7 @@ function Riga({ r, i, ro, upd, togli, etichetta, soloImponibile }: { r: Estimate
             {r.iva ? "imponibile + IVA" : "IVA compresa"}</span>
           <div className="relative w-full">
             <span className="pointer-events-none absolute left-2 top-2 text-sm text-muted-foreground">€</span>
-            <input className={`${campo} pl-5 text-right font-semibold tabular-nums ${r.iva ? "border-2 border-amber-500" : sbagliata ? "border-2 border-red-500" : ""}`} disabled={ro} inputMode="decimal" value={r.p ?? ""} onChange={(e) => upd(i, "p", e.target.value.replace(",", "."))} />
+            <input className={`${campo} pl-5 text-right font-semibold tabular-nums ${prezzoErrato ? "border-2 border-red-600 bg-red-50" : r.iva ? "border-2 border-amber-500" : sbagliata ? "border-2 border-red-500" : ""}`} disabled={ro} inputMode="decimal" value={r.p ?? ""} aria-invalid={prezzoErrato || undefined} onChange={(e) => upd(i, "p", pulisciImporto(e.target.value))} />
           </div>
         </div>
         {!ro && <button type="button" title="Togli la voce" className="mt-1.5 rounded p-1 text-muted-foreground hover:bg-muted hover:text-red-600" onClick={() => togli(i)}><Trash2 className="size-4" /></button>}
@@ -419,7 +423,7 @@ function Riga({ r, i, ro, upd, togli, etichetta, soloImponibile }: { r: Estimate
         <select className="h-7 rounded border bg-background px-1" disabled={ro} value={r.nota || ""} onChange={(e) => upd(i, "nota", e.target.value || null)}>
           <option value="">recupero dati: —</option>{NOTE_RECUPERO.map((n) => <option key={n} value={n}>{n}</option>)}</select>
         <label className="flex items-center gap-1" title="Prezzo barrato: «scontato da € …» (non si somma)">scontato da €
-          <input className="h-7 w-16 rounded border bg-background px-1 text-right" disabled={ro} inputMode="decimal" value={r.listino ?? ""} onChange={(e) => upd(i, "listino", e.target.value ? Number(e.target.value.replace(",", ".")) : null)} /></label>
+          <input className="h-7 w-16 rounded border bg-background px-1 text-right" disabled={ro} inputMode="decimal" value={r.listino ?? ""} onChange={(e) => { const n = parseDec(e.target.value); if (n !== null && Number.isNaN(n)) return; upd(i, "listino", n); }} /></label>
         {/* 09/12/2026 (Christian, 63677): prima era un piccolo «+IVA» che non si notava → scelta a due pulsanti ben visibile */}
         <div className="flex overflow-hidden rounded-md border text-xs font-semibold" role="group" aria-label="Tipo di prezzo" data-testid="scelta-iva">
           <button type="button" disabled={ro} onClick={() => upd(i, "iva", false)}

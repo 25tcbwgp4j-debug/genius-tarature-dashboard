@@ -21,8 +21,9 @@ import { VerificaBonifico, abbinaBonifico, type InfoBonifico } from "@/component
 import { parseDec } from "@/components/DecInput";
 import { toastErrore } from "@/lib/errori";
 import type { IncassoPos, PagamentoScontrino } from "@/lib/api";
+import { euro as euroFmt } from "@/lib/formato";   // 14/12/2026 (lotto 3 punto 5): un solo formato euro
 
-const eur = (v: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(v || 0);
+const eur = (v: number) => euroFmt(v || 0);
 const r2 = (v: number) => Math.round((Number(v) || 0) * 100) / 100;
 export const NOMI_MODALITA: Record<string, string> = {
   contanti: "Contanti", pos_sumup: "Carta (POS)", carta_stripe: "Carta online (Stripe)", paypal: "PayPal", bonifico: "Bonifico",

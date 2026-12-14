@@ -2,6 +2,7 @@
 import { fetchAPI, type ApiError } from "@/lib/api";
 import type { EstimateLine } from "@/lib/assistenza-preventivo";
 import type { CoperturaScheda, DifettoApple, GsxDispositivo } from "@/lib/gsx";
+import { euro as euroFmt } from "@/lib/formato";   // 14/12/2026 (lotto 3 punto 5): un solo formato euro
 
 export type StatoScheda = "in_arrivo" | "da_preventivare" | "preventivo_inviato" | "accettato" | "rifiutato" | "pronto" | "consegnato" | "annullata";
 export interface Fase { il: string; operatore?: string | null; sede?: string | null }
@@ -350,7 +351,7 @@ export function dataOra(iso?: string | null): string {
   return d.toLocaleString("it-IT", { timeZone: "Europe/Rome", day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 export const eur = (v: number | string | null | undefined) =>
-  v === null || v === undefined || v === "" ? "—" : new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(Number(v) || 0);
+  v === null || v === undefined || v === "" ? "—" : euroFmt(v);
 
 export const DOCUMENTI_PDF: [DocPdf, string][] = [["ricevuta", "Ricevuta d'ingresso"], ["preventivo", "Preventivo"], ["pronto", "Pronto per il ritiro"],
   ["consuntivo", "Consuntivo con bonifico"], ["rifiutato", "Preventivo rifiutato (restituzione)"], ["interna", "Scheda interna (solo per noi)"]];

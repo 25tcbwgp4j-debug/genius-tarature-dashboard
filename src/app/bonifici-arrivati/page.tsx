@@ -8,6 +8,7 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { fetchAPI } from "@/lib/api";
+import { euro as euroFmt } from "@/lib/formato";   // 14/12/2026 (lotto 3 punto 5): un solo formato euro
 
 type Riga = {
   id: string; data: string; importo: number | string; ordinante: string | null; causale: string | null; stato: string; esito: string | null;
@@ -15,7 +16,7 @@ type Riga = {
 };
 
 const PERIODI = [[7, "7 giorni"], [30, "30 giorni"], [90, "90 giorni"]] as const;
-const eur = (v: number | string) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(Number(v || 0));
+const eur = (v: number | string) => euroFmt(v || 0);
 const giorno = (d: string) => d.slice(0, 10).split("-").reverse().join("/");
 const quando = (d: string | null) => (d ? new Date(d).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
 const chi = (g: string | null) => {

@@ -15,6 +15,7 @@ import { fetchAPI, EVENTO_DOCUMENTO_EMESSO } from "@/lib/api";
 import { toastErrore } from "@/lib/errori";
 import { conferma } from "@/components/Conferma";
 import { puoAggiornare } from "@/lib/polling";
+import { euro as euroFmt } from "@/lib/formato";   // 14/12/2026 (lotto 3 punto 5): un solo formato euro
 
 export const EVENTO_DOPO_BONIFICO = "bonifici:dopo";
 /** Da chiamare dopo un abbinamento riuscito: la finestra si riapre con i dati aggiornati. */
@@ -38,7 +39,7 @@ type Documento = { scheda_id: string; sigla: string; cliente: string; stato: str
 
 const RIMANDA = "dopo_bonifico_rimandato";
 const SENZA = ["/login", "/forgot-password", "/reset-password"];
-const eur = (v: number | string | null | undefined) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(Number(v || 0));
+const eur = (v: number | string | null | undefined) => euroFmt(v || 0);
 const giorno = (d: string) => new Date(d).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 const PULSANTE: Record<string, string> = {

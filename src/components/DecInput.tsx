@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 
 // 14/12/2026 (lotto 3 punto 5): il lettore degli importi vive in lib/importi.ts (unico per tutte le pagine);
 // qui si ripubblica per chi lo importava da DecInput.
-import { parseDec, fmtDec } from "@/lib/importi";
+import { aMeta, parseDec, fmtDec } from "@/lib/importi";
 export { parseDec, dec0, fmtDec } from "@/lib/importi";
 
 export function DecInput({ value, onValue, vuotoSeZero = false, ...props }: {
@@ -22,7 +22,7 @@ export function DecInput({ value, onValue, vuotoSeZero = false, ...props }: {
   }
   const v = parseDec(t);
   return (
-    <Input type="text" inputMode="decimal" autoComplete="off" aria-invalid={v !== null && Number.isNaN(v) ? true : undefined} {...props} value={t}
+    <Input type="text" inputMode="decimal" autoComplete="off" aria-invalid={v !== null && Number.isNaN(v) && !aMeta(t) ? true : undefined} {...props} value={t}
       onChange={(e) => {
         setT(e.target.value);
         const n = parseDec(e.target.value);

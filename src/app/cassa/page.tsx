@@ -42,8 +42,9 @@ import {
   fetchAPI, cassaAnnulla, cassaGiornata, cassaRecupero, docDettaglio, docRitira, cassaFattura, cassaRiprova, cassaScontrini, cassaScontrino, magPerCodice, magProdotti, proformaSessioneStato,
   type PagamentoScontrino, type Prodotto, type RigaCassa, type Scontrino, PLU_RT_NOMI,
 } from "@/lib/api";
+import { euro as euroFmt } from "@/lib/formato";   // 14/12/2026 (lotto 3 punto 5): un solo formato euro
 
-const eur = (v: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(v || 0);
+const eur = (v: number) => euroFmt(v || 0);
 const MOD: Record<string, string> = { ...NOMI_MODALITA, pos_sumup: "POS SumUp" };
 const STATO: Record<string, string> = {
   da_stampare: "in coda", in_stampa: "in stampa", emesso: "emesso", errore: "ERRORE", simulato: "simulato (non fiscale)", annullato: "annullato",

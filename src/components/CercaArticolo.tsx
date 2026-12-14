@@ -9,6 +9,7 @@ import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { magPerCodice, magProdotti, type Prodotto } from "@/lib/api";
 import { BadgeAttivita, useAttivita, type Attivita } from "@/components/attivita";
+import { euro as euroFmt } from "@/lib/formato";   // 14/12/2026 (lotto 3 punto 5): un solo formato euro
 
 export interface ArticoloScelto { descrizione: string; prezzo_ivato: number | null; aliquota: number; prodotto_id?: string | null; codice?: string | null;
   /** 01/12/2026: dati del magazzino per chi li usa (preventivo della scheda): codice a barre, giacenza, pezzo col seriale */
@@ -28,7 +29,7 @@ export interface VoceListino { codice?: string | null; descrizione: string; prez
 // es. «spedizione» → in Apple esce prima «Spese di spedizione A/R» a 28 €, in Tarature quella a 36,60 € (02/10/2026)
 const peso = (a: string | null | undefined, att: Attivita) => (a === att ? 0 : a ? 2 : 1);
 
-const eur = (v: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(v || 0);
+const eur = (v: number) => euroFmt(v || 0);
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
 export function CercaArticolo({ onScelto, listino = [], placeholder = "Cerca articolo: nome, codice o spara il codice a barre…", className = "", attivita, evidenziato = false }: {

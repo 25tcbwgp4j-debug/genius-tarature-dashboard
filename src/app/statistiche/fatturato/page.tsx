@@ -17,6 +17,7 @@ import { TabStatistiche } from "@/components/TabStatistiche";
 import { oggiRoma } from "@/lib/date";
 import { percentuale } from "@/lib/formato";   // 13/11/2026: «−58,7%» all'italiana
 import { CATEGORIE, fatturatoStatistiche, METODI, NOMI_CATEGORIE, NOMI_METODI, type Categoria, type FattStatistiche, type ImportiCategoria, type Metodo } from "@/lib/fatturato";
+import { euro as euroFmt } from "@/lib/formato";   // 14/12/2026 (lotto 3 punto 5): un solo formato euro
 
 const C = {
   scontrini: "#0d9488", // teal
@@ -31,7 +32,7 @@ const C_METODI: Record<Metodo, string> = {
   contanti: "#059669", pos: "#2563eb", bonifico: "#f59e0b", paypal: "#4f46e5", stripe: "#9333ea",
 };
 
-const fmtEur = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(n || 0);
+const fmtEur = (n: number) => euroFmt(n || 0);
 const fmtEur0 = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always", maximumFractionDigits: 0 }).format(n || 0);
 const MONTH_IT = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
 const meseLabel = (mk: string) => { const [y, m] = mk.split("-"); return `${MONTH_IT[parseInt(m, 10) - 1] || m} ${y.slice(2)}`; };

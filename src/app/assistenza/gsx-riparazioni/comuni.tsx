@@ -1,6 +1,7 @@
 "use client";
 // 20/11/2026 (G-14): pezzi comuni delle RIPARAZIONI APPLE GSX — selettore ambiente (PROVA Apple / PRODUZIONE), messaggi Apple
 // (STOP / ACKNOWLEDGE / avvisi sempre visibili), albero di domande Apple (repair/questions ed escalation/options).
+import { euro as euroFmt } from "@/lib/formato";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { area, campo } from "../scheda/ui";
@@ -103,10 +104,8 @@ export function AlberoDomande({ domande, risposte, onChange, livello = 0 }: { do
     </div>);
 }
 
-export const euro = (v: unknown) => {
-  const n = typeof v === "number" ? v : parseFloat(String(v ?? ""));
-  return Number.isFinite(n) ? n.toLocaleString("it-IT", { style: "currency", currency: "EUR" }) : "—";
-};
+// 14/12/2026 (lotto 3 punto 5): formato euro unico (prima senza il punto delle migliaia e con parseFloat: «1.234» = 1,23 €)
+export const euro = (v: unknown) => euroFmt(v);
 export const dataOra = (s?: string | null) => (s ? new Date(s).toLocaleString("it-IT", { timeZone: "Europe/Rome", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
 
 /** colore della pill dello stato GSX */

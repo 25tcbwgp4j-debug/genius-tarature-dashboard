@@ -30,8 +30,9 @@ import { BadgeAttivita, FiltroAttivita, SceltaAttivita, useAttivita } from "@/co
 import { PezziArticolo } from "./PezziArticolo";
 import { CampoSeriale } from "@/components/CampoSeriale";
 import { StampaEtichette, type VoceEtichetta } from "./StampaEtichette";
+import { euro as euroFmt } from "@/lib/formato";   // 14/12/2026 (lotto 3 punto 5): un solo formato euro
 
-const eur = (v: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(v || 0);
+const eur = (v: number) => euroFmt(v || 0);
 
 function Barcode({ value }: { value: string }) {
   const ref = useRef<SVGSVGElement>(null);

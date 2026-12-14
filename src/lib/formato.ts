@@ -4,12 +4,15 @@
 
 // it-IT senza «useGrouping: always» non mette il punto delle migliaia sotto 10.000 (4144 → «4144»): lo forziamo.
 // Stessa opzione aggiunta (13/11/2026) a tutti i formattatori «currency EUR» delle pagine.
+import { parseDec } from "./importi";
+
 const NUM_OPZ = (dec: number): Intl.NumberFormatOptions => ({ minimumFractionDigits: dec, maximumFractionDigits: dec, useGrouping: "always" });
 
+// 14/12/2026 (lotto 3 punto 5): i testi si leggono con il lettore unico (prima «1.200» = 1,20 € e «1.234,50» = «—»)
 function numero(v: unknown): number | null {
   if (v === null || v === undefined || v === "") return null;
-  const n = typeof v === "number" ? v : Number(String(v).replace(",", "."));
-  return Number.isFinite(n) ? n : null;
+  const n = typeof v === "number" ? v : parseDec(v);
+  return n !== null && Number.isFinite(n) ? n : null;
 }
 
 /** 1868.84 → «1.868,84 €» · null → «—» */

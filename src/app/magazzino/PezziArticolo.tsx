@@ -13,8 +13,9 @@ import { Card } from "@/components/ui/card";
 import { dec0 } from "@/components/DecInput";
 import { toastErrore } from "@/lib/errori";
 import { magCaricaPezzo, magModificaPezzo, magPezzi, STATI_PEZZO, type Pezzo, type Prodotto, type StatoPezzo } from "@/lib/api";
+import { euro as euroFmt } from "@/lib/formato";   // 14/12/2026 (lotto 3 punto 5): un solo formato euro
 
-const eur = (v: number | null | undefined) => (v === null || v === undefined ? "—" : new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(v));
+const eur = (v: number | null | undefined) => (v === null || v === undefined ? "—" : euroFmt(v));
 const VUOTO = { seriale: "", imei: "", condizione: "", costo: "", note: "" };
 
 export function PezziArticolo({ prodotto, solaLettura, onCambiato }: { prodotto: Prodotto; solaLettura: boolean; onCambiato: () => void }) {

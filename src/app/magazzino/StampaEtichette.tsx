@@ -14,10 +14,11 @@ import { Eye, Loader2, Printer, X } from "lucide-react";
 import { toast } from "sonner";
 import { toastErrore } from "@/lib/errori";
 import { magStampaEtichette, magUrlEtichettePdf, type Prodotto } from "@/lib/api";
+import { euro as euroFmt } from "@/lib/formato";   // 14/12/2026 (lotto 3 punto 5): un solo formato euro
 
 export type VoceEtichetta = { p: Pick<Prodotto, "id" | "descrizione" | "barcode" | "prezzo">; copie: number };
 
-const eur = (v: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(v || 0);
+const eur = (v: number) => euroFmt(v || 0);
 const MAX = 500;
 
 export function StampaEtichette({ voci, titolo, onClose, onStampato }: {

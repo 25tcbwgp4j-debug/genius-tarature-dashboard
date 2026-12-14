@@ -20,8 +20,9 @@ import { ControllaSumUp } from "@/components/ControllaSumUp";
 import { fetchAPI } from "@/lib/api";
 import type { BonRichiesta } from "@/lib/bonifici";
 import { toastErrore } from "@/lib/errori";
+import { euro as euroFmt } from "@/lib/formato";   // 14/12/2026 (lotto 3 punto 5): un solo formato euro
 
-const eur = (v: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(v || 0);
+const eur = (v: number) => euroFmt(v || 0);
 const oggiIso = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
 const giorniFa = (n: number) => new Date(Date.now() - n * 86400_000).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
 function quando(s: string) {

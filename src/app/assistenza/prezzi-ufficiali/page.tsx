@@ -9,6 +9,8 @@
 // Il titolare convalida la proposta o scrive il suo prezzo; per scheda logica, display e top case imposta anche i prezzi
 // della 1ª ipotesi (riparazione scheda, solo pannello, sola tastiera / Touch Bar / trackpad). Sotto, le righe del preventivo.
 
+import { parseDec } from "@/lib/importi";
+import { DecInput } from "@/components/DecInput";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Check, Loader2, RotateCcw, Save, Search, Tags } from "lucide-react";
 import { toast } from "sonner";
@@ -28,7 +30,8 @@ interface Modello {
   applecare: string | null; top_case_con_batteria: boolean; touch_bar: boolean; componenti: Componente[];
 }
 
-const numero = (t: string) => { const s = t.replace("€", "").replace(",", ".").trim(); return s === "" ? null : Number(s); };
+// 14/12/2026 (lotto 3 punto 5): lettore unico degli importi (prima «99,50» ok ma «1.234» = 1,234 € e «1.234,50» = NaN)
+const numero = (t: string) => parseDec(t);
 const input = "w-20 border rounded px-1.5 py-1 text-right text-sm bg-white dark:bg-gray-900";
 
 function RigaComponente({ m, c, onSalvato }: { m: Modello; c: Componente; onSalvato: () => void }) {
@@ -117,8 +120,9 @@ function RigaComponente({ m, c, onSalvato }: { m: Modello; c: Componente; onSalv
                 {prima.map((p, i) => (
                   <label key={p.voce} className="text-xs flex items-center gap-1">
                     <span className="text-gray-600">1ª ipotesi · {p.voce}</span>
-                    <input className={input} value={p.prezzo == null ? "" : String(p.prezzo)} placeholder="€"
-                      onChange={(e) => { const v = numero(e.target.value); setPrima(prima.map((x, j) => (j === i ? { ...x, prezzo: v } : x))); }} />
+                    {/* 14/12/2026 (lotto 3 punto 5): campo che tiene il testo mentre si scrive (prima «12,5» diventava 125) */}
+                    <DecInput className={input} value={p.prezzo} placeholder="€"
+                      onValue={(v) => setPrima(prima.map((x, j) => (j === i ? { ...x, prezzo: v } : x)))} />
                   </label>
                 ))}
               </div>

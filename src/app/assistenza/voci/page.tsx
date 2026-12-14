@@ -7,6 +7,7 @@
 // Il titolare corregge prezzo, «scontato da», testo e nota direttamente nella riga (il cambio di prezzo resta nella
 // storia della voce). Gli altri le vedono in sola lettura (come le schede: solo con «Visibile agli operatori»).
 
+import { parseDec } from "@/lib/importi";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Check, ListChecks, Loader2, Pencil, Search, X } from "lucide-react";
 import { toast } from "sonner";
@@ -34,7 +35,8 @@ const FONTI: Record<string, string> = {
 const IPOTESI: Record<string, string> = { "1": "1ª ipotesi", "2": "2ª ipotesi", "3": "3ª ipotesi", aggiuntiva: "aggiuntiva" };
 const msg403 = "Le voci di preventivo non sono abilitate per questo utente.";
 const giorno = (d: string | null) => (d ? new Date(d).toLocaleDateString("it-IT", { timeZone: "Europe/Rome" }) : "");
-const numero = (t: string) => { const s = t.replace("€", "").replace(",", ".").trim(); return s === "" ? null : Number(s); };
+// 14/12/2026 (lotto 3 punto 5): lettore unico degli importi (prima «99,50» ok ma «1.234» = 1,234 € e «1.234,50» = NaN)
+const numero = (t: string) => parseDec(t);
 
 function Bottoni({ valori, scelto, onScegli }: { valori: { v: string; label: string }[]; scelto: string; onScegli: (v: string) => void }) {
   return (

@@ -27,13 +27,14 @@ import {
   NOME_TIPO, avvisoEccedenza, bonAccetta, bonAccettaFatture, bonAnnullaAccettazione, bonConferma, bonDettaglio, bonElenco, bonIgnora, bonPrecompilato,
   type BonAzione, type BonControllo, type BonPrecompilato, type BonProposta, type BonStato, type Bonifico,
 } from "@/lib/bonifici";
+import { euro as euroFmt } from "@/lib/formato";   // 14/12/2026 (lotto 3 punto 5): un solo formato euro
 
 const EVENTO = "bonifici:aggiorna";
 const CHIAVE = "bonifico_in_verifica";
 const SENZA = ["/login", "/forgot-password", "/reset-password"];
 
 const eur = (v: number | string | null | undefined) =>
-  new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(Number(v || 0));
+  euroFmt(v || 0);
 const dataOra = (d: string | null | undefined) =>
   d ? new Date(d).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
 const giorno = (d: string | null | undefined) => (d ? d.slice(0, 10).split("-").reverse().join("/") : "—");

@@ -10,11 +10,12 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { toastErrore } from "@/lib/errori";
 import { CATEGORIE_MERCE, magCaricoFattura, magPropostaCaricoFattura, type CategoriaMerce, type RigaCaricoFattura } from "@/lib/api";
+import { euro as euroFmt } from "@/lib/formato";   // 14/12/2026 (lotto 3 punto 5): un solo formato euro
 
 type PezzoUI = { seriale: string; imei: string; condizione: string };
 type RigaUI = RigaCaricoFattura & { scelta: boolean; descr: string; cat: CategoriaMerce; prezzo: string; pezziUI: PezzoUI[]; usaEsistente: boolean };
 
-const eur = (v: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(v || 0);
+const eur = (v: number) => euroFmt(v || 0);
 
 export function CaricoMagazzino({ fatturaId, onClose }: { fatturaId: string; onClose: () => void }) {
   const [righe, setRighe] = useState<RigaUI[] | null>(null);

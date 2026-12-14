@@ -3,6 +3,7 @@
 // LAVORAZIONE (05/10/2026, specifica §2-3): ricambi (disponibile / in attesa con data d'arrivo e dove è stato ordinato:
 // NOTA INTERNA), tecnico della verifica e sue note, tecnico della riparazione e sue note, LAVORAZIONE EFFETTUATA
 // (precompilata dall'ipotesi accettata), totale, esito. Tutto ciò che è interno non va mai sui PDF del cliente.
+import { dec0, pulisciImporto } from "@/lib/importi";
 import { chiediTesto, conferma } from "@/components/Conferma";
 import { Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -53,7 +54,7 @@ export function Lavorazione({ s, v, set, ro, tecnici, busy, onNonFatta, onPresso
           {/* 04/11/2026 (Christian): totali su una riga, non uno sopra l'altro */}
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <Campo label="Totale lavorazione € (IVA compresa)">
-              <input className={`${campo} text-right font-semibold`} inputMode="decimal" disabled={ro} value={v("totale_lavorazione") ?? ""} onChange={(e) => set("totale_lavorazione", e.target.value.replace(",", "."))} />
+              <input className={`${campo} text-right font-semibold`} inputMode="decimal" disabled={ro} value={v("totale_lavorazione") ?? ""} onChange={(e) => set("totale_lavorazione", pulisciImporto(e.target.value))} />
             </Campo>
             {/* 15/11/2026 (piano 5.3, backend 16f64e1): l'acconto non si cambia più dal salvataggio della scheda (400): si registra con «Acconto» */}
             <Campo label="Acconto €">
@@ -90,7 +91,7 @@ export function Lavorazione({ s, v, set, ro, tecnici, busy, onNonFatta, onPresso
           {!!v("conto_vendita") && (() => {
             // 27/10/2026 (Christian, 63247): vendita − CARICO (al proprietario) − lavorazioni = MARGINE Genius.
             // Alla vendita: regime del margine (N5) → IVA 22% compresa sulla differenza vendita − carico
-            const n = (k: keyof Scheda) => Number(String(v(k) ?? "").replace(",", ".")) || 0;
+            const n = (k: keyof Scheda) => dec0(v(k));
             const prezzo = n("conto_vendita_prezzo"), carico = n("conto_vendita_carico"), lav = Number(s.totale_dovuto || 0);
             const marg = Math.round((prezzo - carico - lav) * 100) / 100, diff = Math.round((prezzo - carico) * 100) / 100;
             const iva = Math.round(Math.max(diff, 0) * 22 / 122 * 100) / 100;

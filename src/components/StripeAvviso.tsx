@@ -16,11 +16,12 @@ import { toastErrore } from "@/lib/errori";
 import { aggiornaRiepilogo, iscriviRiepilogo } from "@/lib/riepilogo";
 import { CLASSI_PULSANTE_PILA, NellaPila } from "@/components/PilaAvvisi";
 import { stripeVisto, type StripeAvviso as Avviso } from "@/lib/stripeAvvisi";
+import { euro as euroFmt } from "@/lib/formato";   // 14/12/2026 (lotto 3 punto 5): un solo formato euro
 
 const SENZA = ["/login", "/forgot-password", "/reset-password"];
 
 const eur = (v: number | string | null | undefined) =>
-  new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(Number(v || 0));
+  euroFmt(v || 0);
 const dataOra = (d: string | null | undefined) =>
   d ? new Date(d).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
 

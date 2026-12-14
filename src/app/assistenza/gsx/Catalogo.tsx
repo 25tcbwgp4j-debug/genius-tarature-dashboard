@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { fetchAPI } from "@/lib/api";
 import { toastErrore } from "@/lib/errori";
+import { euro as euroFmt } from "@/lib/formato";   // 14/12/2026 (lotto 3 punto 5): un solo formato euro
 
 type Prodotto = { product_line: string; nome: string | null; famiglia: string | null; ricambi: number; rilevato_il: string };
 type Riga = {
@@ -14,7 +15,7 @@ type Riga = {
   stock: number | null; sostituzione: number | null; sostituito_da: string | null; serializzato: boolean | null; intero: boolean | null;
   prezzi: { gsx: number; costo: number; proposto: number; listino: number } | null;
 };
-const euro = (n?: number | null) => (n == null ? "—" : Number(n).toLocaleString("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }));
+const euro = (n?: number | null) => euroFmt(n);
 
 export function CatalogoGsx() {
   const [prodotti, setProdotti] = useState<Prodotto[]>([]);

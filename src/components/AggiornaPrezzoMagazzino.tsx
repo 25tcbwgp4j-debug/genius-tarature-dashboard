@@ -13,8 +13,9 @@ import { Button } from "@/components/ui/button";
 import { usePermessi } from "@/components/permessi";
 import { fetchAPI } from "@/lib/api";
 import { toastErrore } from "@/lib/errori";
+import { euro as euroFmt } from "@/lib/formato";   // 14/12/2026 (lotto 3 punto 5): un solo formato euro
 
-const eur = (v: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }).format(v || 0);
+const eur = (v: number) => euroFmt(v || 0);
 
 /** true se il prezzo della riga (IVA inclusa) è diverso da quello di magazzino, al centesimo */
 export function prezzoDiversoDaMagazzino(prezzoRiga: number | null | undefined, prezzoMagazzino: number | null | undefined) {

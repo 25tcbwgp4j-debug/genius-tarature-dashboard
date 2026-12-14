@@ -6,13 +6,15 @@
 //     ipotesi coi prezzi GSX (Touch ID abbinato); se Apple copre il ricambio, la 2ª va a 0 €;
 //  4. COPERTURA scelta dall'operatore quando Apple non può saperlo: danno accertato, AppleCare+ con franchigia, programma.
 //  Tutto resta nella scheda (difetto_apple, copertura, gsx.idoneita) ed è pronto per «Apri la riparazione su GSX» dopo l'UAT.
+import { parseDec } from "@/lib/importi";
 import { Loader2, ShieldCheck, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { COPERTURE, RIPRODUCIBILITA, type CoperturaScheda, type DifettoApple, type GsxDispositivo, type GsxPrincipale } from "@/lib/gsx";
 import { DifettoAppleScelta } from "./DifettoApple";
 import { Pill, Sezione, campo } from "./ui";
+import { euro as euroFmt } from "@/lib/formato";   // 14/12/2026 (lotto 3 punto 5): un solo formato euro
 
-const euro = (n?: number | null) => (n == null ? "—" : Number(n).toLocaleString("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" }));
+const euro = (n?: number | null) => euroFmt(n);
 const ora = (s?: string | null) => (s ? new Date(s).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" }) : "—");
 
 export function Intervento({ seriale, gsx, difetto, copertura, ro, operatore, onDifetto, onCopertura, onIdoneita, idoneitaBusy, onInserisci, onDecodifica }: {
@@ -106,7 +108,7 @@ export function Intervento({ seriale, gsx, difetto, copertura, ro, operatore, on
               <span>Franchigia AppleCare+ (IVA inclusa, come la indica GSX):</span>
               <span className="relative"><span className="pointer-events-none absolute left-2 top-1.5 text-muted-foreground">€</span>
                 <input className={`${campo} h-7 w-28 pl-5 text-right text-xs`} inputMode="decimal" disabled={ro} value={copertura?.franchigia ?? ""} placeholder="es. 99"
-                  onChange={(e) => onCopertura({ ...(copertura || { tipo: "applecare_franchigia" }), tipo: "applecare_franchigia", franchigia: e.target.value ? Number(e.target.value.replace(",", ".")) : null })} /></span>
+                  onChange={(e) => { const n = parseDec(e.target.value); if (n !== null && Number.isNaN(n)) return; onCopertura({ ...(copertura || { tipo: "applecare_franchigia" }), tipo: "applecare_franchigia", franchigia: n }); }} /></span>
               <span className="text-muted-foreground">La 2ª ipotesi va nel preventivo a questo importo.</span>
             </div>
           )}

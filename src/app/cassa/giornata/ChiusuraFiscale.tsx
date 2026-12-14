@@ -9,11 +9,11 @@ import { toast } from "sonner";
 import { cassaChiusuraFiscale, cassaChiusureFiscali, type ChiusuraRt, type RichiestaChiusura } from "@/lib/api";
 import { toastErrore } from "@/lib/errori";
 import { SceltaOperatore, type Operatore } from "@/components/Operatore";
+import { euro as euroFmt } from "@/lib/formato";   // 14/12/2026 (lotto 3 punto 5): un solo formato euro
 
 // formattatori creati una volta sola (04/10/2026: toLocaleString ne crea uno nuovo a ogni chiamata)
-const FMT_EUR = new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" });
 const FMT_ORA = new Intl.DateTimeFormat("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
-const eur = (v: number) => FMT_EUR.format(v);
+const eur = (v: number) => euroFmt(v);
 const ora = (iso: string) => FMT_ORA.format(new Date(iso));
 // dopo 5 minuti senza risposta la rotellina si ferma e si spiega cosa controllare (02/10/2026: rimasta ferma per ore)
 const ATTESA_MAX_MS = 5 * 60 * 1000;

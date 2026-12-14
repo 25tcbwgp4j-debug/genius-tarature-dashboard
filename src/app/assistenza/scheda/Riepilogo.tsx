@@ -5,11 +5,13 @@
 // (Cliente · Dispositivo) + una riga SITUAZIONE: stato, riparazione, importi, pagamento, consegna/spedizione.
 // Solo lettura: per modificare si clicca il riquadro e si apre la sezione giusta.
 
+import { euro as euroFmt } from "@/lib/formato";
 import { Mail, MapPin, Package, Phone, Smartphone, UserRound } from "lucide-react";
 import { ETICHETTA_STATO, STATI_RIPARAZIONE, accessoriDaRiconsegnare, nomeTecnico, type Scheda } from "@/lib/assistenza";
 import { Badge } from "./ui";
 
-const eur = (n: number | null | undefined) => `€ ${Number(n || 0).toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+// 14/12/2026 (lotto 3 punto 5): un solo formato euro («1.234,50 €») anche nel riepilogo
+const eur = (n: number | null | undefined) => euroFmt(n || 0);
 const data = (d: string | null | undefined) => (d ? new Date(d.length <= 10 ? `${d}T12:00:00` : d).toLocaleDateString("it-IT") : "");
 
 function Voce({ k, children, className = "" }: { k: string; children: React.ReactNode; className?: string }) {

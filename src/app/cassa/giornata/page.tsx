@@ -34,10 +34,10 @@ import {
   cassaGiornata, cassaGiornataChiudi, cassaGiornataConferma, cassaGiornataConfermaApertura, cassaGiornataSblocca, type BloccoCassa, cassaGiornataElimina, cassaGiornataRiapri, cassaGiornataRiga, cassaGiornataSalva, cassaGiornataUrlExcel,
   type FoglioCassa, type Tagli, calendarioApri, calendarioChiudi, cassaDaChiudere, type DaChiudere,
 } from "@/lib/api";
+import { euro as euroFmt } from "@/lib/formato";   // 14/12/2026 (lotto 3 punto 5): un solo formato euro
 
 // formattatori creati UNA volta: prima se ne creava uno per ogni cifra della tabella (lento sugli iMac vecchi, 04/10/2026)
-const FMT_EUR = new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" });
-const eur = (v: number | null | undefined) => FMT_EUR.format(v || 0);
+const eur = (v: number | null | undefined) => euroFmt(v || 0);
 const COL = [["contanti", "Contanti"], ["pos", "POS"], ["stripe", "Stripe"], ["bonifico", "Bonifico"], ["paypal", "PayPal"]] as const;
 const FONTE: Record<string, string> = { fattura: "auto", fattura_prec: "auto", scontrino: "dashboard", manuale: "a mano" };
 const TIPI_RIGA: [string, string][] = [

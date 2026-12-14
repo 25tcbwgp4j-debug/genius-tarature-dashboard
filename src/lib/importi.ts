@@ -3,40 +3,56 @@
 // «1.234,56» NaN. Ora si usa sempre parseDec (o dec0 per i totali), anche dentro DecInput.
 // Modulo puro (niente React): lo usano anche i test (vitest) e i file non-client.
 
-/** «12,50» · «12.50» · «1.234,50» · «1 234,5» · «1.234» · «€ 9,90» → numero; vuoto → null; testo non valido → NaN.
- *  Regole: con la virgola, la virgola è il decimale e i punti sono migliaia; senza virgola, più punti = migliaia;
- *  un solo punto seguito da esattamente 3 cifre e parte intera da 1 a 3 cifre (non «0») = migliaia («1.234» → 1234,
- *  «0.750» → 0,75); ogni altro punto singolo è il decimale («12.5», «150.50»). */
-export function parseDec(s: string | number | null | undefined): number | null {
-  if (s === null || s === undefined) return null;
-  if (typeof s === "number") return Number.isFinite(s) ? s : NaN;
-  let t = String(s).trim().replace(/[\s  ]/g, "").replace(/€/g, "").replace(/^−/, "-");
-  if (t === "") return null;
-  if (t.includes(",")) {
-    if ((t.match(/,/g) || []).length > 1) return NaN;
-    const [intera, dec] = t.split(",");
-    // i punti prima della virgola devono essere migliaia vere («1.234,5»), non «1.2,5»
-    if (intera.includes(".") && !/^-?\d{1,3}(\.\d{3})+$/.test(intera)) return NaN;
-    if (dec.includes(".")) return NaN;
-    t = `${intera.replace(/\./g, "")}.${dec}`;
-  } else if ((t.match(/\./g) || []).length > 1) {
-    if (!/^-?\d{1,3}(\.\d{3})+$/.test(t)) return NaN;     // «1.200.50» non è un importo: errore, non 0 né 120050
-    t = t.replace(/\./g, "");
-  } else if (/^-?[1-9]\d{0,2}\.\d{3}$/.test(t)) {
-    t = t.replace(".", "");                              // «1.234» = milleduecentotrentaquattro
+/** STESSA regola di backend/importi.py (leggi_importo), che resta il riferimento: chi cambia l'una cambia l'altra
+ *  (i test frontend/tests/importi.test.ts e backend/tests/test_importi_italiani.py hanno gli stessi casi).
+ *  «12,50» · «12.50» · «1.234,50» · «1 234,5» · «1.234» · «€ 9,90» · «1.200.000» → 12,5 · 12,5 · 1234,5 · 1234,5 · 1234 · 9,9 · 1200000.
+ *  Vuoto o senza cifre → null. Scritto in modo ambiguo («1,2,3», «1.200.50», «12a», «12,») → NaN: chi chiama mostra l'errore,
+ *  mai uno 0 silenzioso. Un solo «.» seguito da esattamente 3 cifre e parte intera di 1-3 cifre senza zero iniziale
+ *  («1.200», «12.500») = MIGLIAIA; ogni altro punto singolo è il decimale («1200.5», «0.500», «150.50»). */
+export function parseDec(v: unknown): number | null {
+  if (v === null || v === undefined || typeof v === "boolean") return null;
+  if (typeof v === "number") return Number.isFinite(v) ? v : NaN;
+  let t = String(v).replace(/€|EUR/g, "").replace(/[\s\u00a0\u202f']/g, "").replace(/^−/, "-");
+  if (!t || !/\d/.test(t)) return null;
+  const segno = t.startsWith("-") ? -1 : 1;
+  t = t.replace(/^[+-]+/, "");
+  if (!/^[\d.,]+$/.test(t) || !/^\d/.test(t)) return NaN;
+  const migliaia = (x: string, sep: string) => new RegExp(`^[1-9]\\d{0,2}(?:\\${sep}\\d{3})+$`).test(x);
+  const p = t.includes("."), c = t.includes(",");
+  if (p && c) {
+    // l'ultimo separatore è quello dei decimali, l'altro deve fare gruppi di 3 cifre
+    const [dec, mil] = t.lastIndexOf(",") > t.lastIndexOf(".") ? [",", "."] : [".", ","];
+    const i = t.lastIndexOf(dec), intero = t.slice(0, i), d = t.slice(i + 1);
+    if (intero.includes(dec) || !/^\d+$/.test(d) || !migliaia(intero, mil)) return NaN;
+    return segno * Number(intero.split(mil).join("") + "." + d);
   }
-  if (!/^-?\d*\.?\d*$/.test(t) || t === "-" || t === "." || t === "-.") return NaN;
-  return Number(t);
+  if (c) {
+    const pezzi = t.split(",");
+    if (pezzi.length === 2) return pezzi[0] && pezzi[1] ? segno * Number(pezzi[0] + "." + pezzi[1]) : NaN;
+    return migliaia(t, ",") ? segno * Number(t.split(",").join("")) : NaN;
+  }
+  if (p) {
+    const pezzi = t.split(".");
+    if (pezzi.length === 2) {
+      if (!pezzi[0] || !pezzi[1]) return NaN;
+      return segno * (pezzi[1].length === 3 && migliaia(t, ".") ? Number(pezzi[0] + pezzi[1]) : Number(t));
+    }
+    return migliaia(t, ".") ? segno * Number(t.split(".").join("")) : NaN;
+  }
+  return segno * Number(t);
 }
 
+/** true se si sta ancora scrivendo (finisce con la virgola o il punto: «12,»): non è ancora un errore da mostrare. */
+export const aMeta = (t: string): boolean => /[.,]$/.test(String(t).trim());
+
 /** Numero valido o 0 (per i totali). */
-export const dec0 = (s: string | number | null | undefined): number => {
+export const dec0 = (s: unknown): number => {
   const v = parseDec(s);
   return v === null || Number.isNaN(v) ? 0 : v;
 };
 
 /** true se il testo è un importo valido (vuoto compreso se `vuotoOk`). */
-export const importoValido = (s: string | number | null | undefined, vuotoOk = true): boolean => {
+export const importoValido = (s: unknown, vuotoOk = true): boolean => {
   const v = parseDec(s);
   return v === null ? vuotoOk : !Number.isNaN(v);
 };
