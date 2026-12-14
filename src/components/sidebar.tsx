@@ -53,7 +53,7 @@ import { getStats } from "@/lib/chat-api";
 import { useTheme } from "@/components/theme-provider";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
 import { usePermessi } from "@/components/permessi";
-import { paginaDelTitolare } from "@/lib/riservate";
+import { voceVisibile } from "@/lib/menu";
 import { SelettoreAttivita, useAttivita } from "@/components/attivita";
 import { fetchAPI } from "@/lib/api";
 import { aggiornaRiepilogo, iscriviRiepilogo } from "@/lib/riepilogo";
@@ -127,10 +127,7 @@ export const MENU_APPLE: Voce[] = [
   ...AMMINISTRAZIONE,
 ];
 
-// voci che si vedono solo a chi vede le schede di assistenza (titolare + operatori abilitati: dal 23/10/2026 anche GSX, voci e prezzi ufficiali)
-// 28/10/2026 (Christian): la Chat WhatsApp Apple la vedono tutti (come quella Tarature)
-const DELLE_SCHEDE = new Set(["/assistenza", "/assistenza/voci", "/assistenza/gsx", "/assistenza/ricambi-gsx", "/assistenza/prezzi-ufficiali", "/rubrica-apple"]);
-// il Magazzino ricambi (23/10/2026, Christian) lo vedono e lo modificano tutti: non è in DELLE_SCHEDE
+// chi vede quali voci: regola unica in lib/menu.ts (voceVisibile, DELLE_SCHEDE), provata dai test
 
 // 15/11/2026 (piano 2.12): il menu è diviso in TRE GRUPPI con titolo (prima 25 voci in fila: «Scontrino» era la 13ª)
 const NEGOZIO = new Set([...COMUNI.map((v) => v.href), "/statistiche/fatturato"]);
@@ -181,10 +178,8 @@ export function Sidebar() {
     if (admin || pathname === "/login" || pathname.startsWith("/login/")) return;
     fetchAPI("/api/assistenza/config").then((c: { operatori_abilitati?: boolean }) => setAssistenzaOperatori(!!c.operatori_abilitati)).catch(() => undefined);
   }, [admin, pathname]);
-  const voci = (attivita === "apple" ? MENU_APPLE : MENU_TARATURE).filter((v) => (admin || !paginaDelTitolare(v.href))
-    && (!DELLE_SCHEDE.has(v.href) || admin || assistenzaOperatori)
-    // buste paga (16/10/2026): solo l'account del titolare, non ogni amministratore
-    && (v.href !== "/buste-paga" || !!permessi?.puo?.buste_paga));
+  const voci = (attivita === "apple" ? MENU_APPLE : MENU_TARATURE).filter((v) =>
+    voceVisibile(v.href, { admin, assistenzaOperatori, bustePaga: !!permessi?.puo?.buste_paga }));
   // cambiando divisione da una pagina che nell'altra non c'è (es. Sessioni → Apple) si va alla sua home
   const router = useRouter();
   // 13/11/2026 (revisione): il selettore Tarature/Apple SEGUE LA PAGINA APERTA. Se la pagina c'è solo nel menu dell'altra

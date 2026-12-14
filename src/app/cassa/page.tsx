@@ -12,6 +12,7 @@
 // /cassa?riemetti=1 (o dal pulsante Storno): «Annulla tutto e riemetti» (08/10/2026) — lo scontrino sbagliato si annulla e il
 // carrello riparte con gli articoli che restano al cliente; il nuovo scontrino parte SOLO quando l'annullo risulta emesso.
 
+import { totaleCarrello, totaleRiga } from "@/lib/carrello";   // 14/12/2026 (lotto 3): totale di riga con lo sconto, come il backend
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Card } from "@/components/ui/card";
@@ -301,7 +302,7 @@ export default function CassaPage() {
     } catch { return null; }
   }, []);
 
-  const tot = Math.round(carrello.reduce((s, r) => s + r.quantita * r.prezzo * (1 - (r.sconto || 0) / 100), 0) * 100) / 100;
+  const tot = totaleCarrello(carrello);
   // incasso di un ordine: il carrello non può superare quanto resta da pagare (prima che il cliente paghi col POS)
   const oltreOrdine = !!ordine && tot > ordine.max + 0.001;
 
@@ -485,7 +486,7 @@ export default function CassaPage() {
                     {/* PLU del registratore: sullo scontrino il nome dell'articolo invece di «REPARTO 01» (solo 22%) */}
                     {r.plu_rt && PLU_RT_NOMI[r.plu_rt] && regimeCassa(r) === "22" && <div className="text-xs text-muted-foreground">sullo scontrino: {PLU_RT_NOMI[r.plu_rt]}</div>}
                     {regimeCassa(r) === "margine" && (() => {
-                      const m = ivaMargine(r.quantita * r.prezzo * (1 - (r.sconto || 0) / 100), r.costo_acquisto == null ? null : r.costo_acquisto * r.quantita);
+                      const m = ivaMargine(totaleRiga(r), r.costo_acquisto == null ? null : r.costo_acquisto * r.quantita);
                       return (
                         <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-amber-800 dark:text-amber-200">
                           prezzo di acquisto / da girare al cliente
@@ -513,7 +514,7 @@ export default function CassaPage() {
                     {!["22", "margine", "esente"].includes(regimeCassa(r)) && <option value={regimeCassa(r)}>{regimeCassa(r)}%</option>}
                     <option value="22">IVA 22%</option><option value="margine">Margine (usato)</option><option value="esente">Esente</option>
                   </select></td>
-                  <td className="p-2 text-right tabular-nums">{eur(r.quantita * r.prezzo)}</td>
+                  <td className="p-2 text-right tabular-nums">{eur(totaleRiga(r))}</td>
                   <td className="p-2"><Button size="icon-xs" variant="ghost" onClick={() => setCarrello((c) => c.filter((_, j) => j !== i))}><Trash2 /></Button></td>
                 </tr>
               ))}

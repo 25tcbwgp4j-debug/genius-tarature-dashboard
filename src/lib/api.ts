@@ -6,7 +6,7 @@
 // (route handler Next.js) che inoltra al backend Railway con il JWT
 // dell'utente (cookie httpOnly). L'API_KEY non e' mai esposta al client.
 import { attivitaSalvata } from '@/lib/attivita';
-import { headerIdempotenza } from '@/lib/idempotenza';
+import { headerIdempotenza, varianteCarrello } from '@/lib/idempotenza';
 import { dopoRispostaScheda, eMessaggioSchedaCambiata, intestazioniScheda, segnalaSchedaCambiata } from '@/lib/versioneScheda';
 
 const API_PROXY = '/api/backend';
@@ -1682,13 +1682,7 @@ export async function cassaScontrino(body: { righe: RigaCassa[]; pagamenti: Paga
   return r;
 }
 /** Impronta corta del carrello per la chiave anti-doppione: stesso carrello e stessi pagamenti = stessa chiave. */
-function varianteCarrello(righe: RigaCassa[], pagamenti?: { modalita: string; importo?: number; pos_incasso_id?: string }[]): string {
-  const t = JSON.stringify([righe.map((r) => [r.descrizione, r.quantita, r.prezzo, r.sconto || 0]),
-    (pagamenti || []).map((p) => [p.modalita, p.importo ?? 0, p.pos_incasso_id || ""])]);
-  let h = 0;
-  for (let i = 0; i < t.length; i++) h = (Math.imul(31, h) + t.charCodeAt(i)) | 0;
-  return (h >>> 0).toString(36);
-}
+// varianteCarrello (chiave anti-doppione dello scontrino) è in lib/idempotenza.ts, provata dai test (14/12/2026)
 /** 14/12/2026 (revisione prima del deploy): 90 s (prima 30) — lo scontrino o la fattura possono essere già emessi
  *  quando il gestionale tarda a rispondere; allo scadere si dice di guardare l'elenco prima di riprovare. */
 const CASSA_INVIO_TIMEOUT_MS = 90_000;

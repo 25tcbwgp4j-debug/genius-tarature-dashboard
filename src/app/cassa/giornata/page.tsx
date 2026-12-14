@@ -7,6 +7,7 @@
 // resta bloccato (01/10/2026), lo sblocca solo l'amministratore (autorizzazione «sblocca_conteggio»).
 // Se i conti tornano si chiude la giornata (l'Excel resta scaricabile dal pulsante, non serve firmarlo).
 
+import { totaleRiga } from "@/lib/carrello";   // 14/12/2026 (lotto 3): sconto in percentuale, come il backend (prima sottratto come importo)
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -576,7 +577,7 @@ export default function CassaGiornataPage() {
                           <td className="px-2 text-right tabular-nums">{x.quantita}</td>
                           <td className="px-2 text-right tabular-nums">{eur(x.prezzo)}</td>
                           <td className="px-2 text-right">{x.regime === "margine" ? "margine" : x.regime === "esente" ? (x.natura || "esente") : `${x.aliquota}%`}</td>
-                          <td className="px-2 text-right tabular-nums">{eur(x.prezzo * x.quantita - (x.sconto || 0))}</td>
+                          <td className="px-2 text-right tabular-nums">{eur(totaleRiga(x))}</td>
                         </tr>
                       ))}
                       <tr className="border-t-2 font-semibold"><td className="px-2 py-1" colSpan={4}>Totale</td><td className="px-2 text-right tabular-nums">{eur(s.totale)}</td></tr>
