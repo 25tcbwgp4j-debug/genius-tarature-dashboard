@@ -2,12 +2,14 @@
 // 20/11/2026 (G-14): GESTIONE di una riparazione Apple GSX — stato (BEGR/AWTP/AWTR/RFPU), note, tecnico, parti (KGB/KBB,
 // DOA/SDOA/GPR/CTS), completamento (SPCM), annullamento (RCNC + verifica dopo qualche minuto, alternativa escalation «RCR»),
 // bozze (invio / DELR), storico Apple, resi KBB con scadenza (Italia: gratis entro 20 gg) ed etichetta.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Loader2, RefreshCw, Send, Tag, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { toastErrore } from "@/lib/errori";
+import { chiediTesto, conferma } from "@/components/Conferma";
+import { parseDec } from "@/lib/importi";
 import { area, campo, Pill } from "../scheda/ui";
 import {
   ripAggiorna, ripAudit, ripDettaglio, ripDocumento, ripInvia, ripResi, ripResiConferma, ripResiGestisci, ripTecnici,
@@ -41,7 +43,22 @@ export function GestioneRiparazione({ rid, amb, info, sid, operatore, onCambiata
     return () => clearTimeout(t);
   }, [d, leggi]);
 
-  async function aggiorna(b: { stato?: string; nota?: string; tecnico?: string; parti?: Parameters<typeof ripAggiorna>[0]["parti"]; confermato?: boolean }, cosa: string) {
+  // 14/12/2026 (lotto 3 punti 4 e 8): una sola azione GSX alla volta. Il ref si accende SUBITO (lo stato `busy` arriva al
+  // render dopo: un doppio clic passava due volte); ogni scrittura su Apple chiede conferma con i dialoghi dell'app.
+  const inCorso = useRef(false);
+  async function esclusivo(fn: () => Promise<void>) {
+    if (inCorso.current) return;
+    inCorso.current = true;
+    try { await fn(); } finally { inCorso.current = false; }
+  }
+  const prod = amb === "prod";
+  const ambiente = prod ? "PRODUZIONE (riparazione Apple vera)" : "PROVA Apple (UAT)";
+  const chiedi = (titolo: string, testo: string, ok: string, pericolo = prod) => conferma({ titolo, testo: `${testo}\nAmbiente: ${ambiente}`, ok, pericolo });
+
+  function aggiorna(b: { stato?: string; nota?: string; tecnico?: string; parti?: Parameters<typeof ripAggiorna>[0]["parti"]; confermato?: boolean }, cosa: string) {
+    return esclusivo(() => aggiornaOra(b, cosa));
+  }
+  async function aggiornaOra(b: { stato?: string; nota?: string; tecnico?: string; parti?: Parameters<typeof ripAggiorna>[0]["parti"]; confermato?: boolean }, cosa: string) {
     setBusy(cosa);
     try {
       const r = await ripAggiorna({ amb, repairId: rid, sid, operatore, ...b, conferme: Object.entries(conferme).filter(([, v]) => v).map(([id]) => ({ id, value: "Y" })) });
@@ -53,13 +70,60 @@ export function GestioneRiparazione({ rid, amb, info, sid, operatore, onCambiata
       } else toast.error(r.messaggio);
     } catch (e) { toastErrore(e); } finally { setBusy(""); }
   }
-  async function inviaBozza() {
-    setBusy("invio");
-    try {
-      const r = await ripInvia({ amb, repairId: rid, sid, operatore, conferme: Object.entries(conferme).filter(([, v]) => v).map(([id]) => ({ id, value: "Y" })) });
-      setEsito(r.esito);
-      if (r.creata) { toast.success(r.messaggio); onCambiata?.(); await leggi(); } else toast.error(r.messaggio);
-    } catch (e) { toastErrore(e); } finally { setBusy(""); }
+  function inviaBozza() {
+    return esclusivo(async () => {
+      if (!d) return;
+      const ok = await conferma({
+        titolo: prod ? "Inviare la bozza ad Apple in PRODUZIONE?" : "Inviare la bozza ad Apple (PROVA)?",
+        testo: [`Ambiente: ${ambiente}`, `Bozza: ${rid}`, `Seriale: ${d.dispositivo.seriale || d.dispositivo.imei || "—"}`,
+          `Totale: ${d.totale ? euro(d.totale) : "lo calcola Apple all'invio"}`].join("\n"),
+        ok: "Invia ad Apple", pericolo: prod,
+      });
+      if (!ok) return;
+      setBusy("invio");
+      try {
+        const r = await ripInvia({ amb, repairId: rid, sid, operatore, conferme: Object.entries(conferme).filter(([, v]) => v).map(([id]) => ({ id, value: "Y" })) });
+        setEsito(r.esito);
+        if (r.creata) { toast.success(r.messaggio); onCambiata?.(); await leggi(); } else toast.error(r.messaggio);
+      } catch (e) {
+        toastErrore(e);
+        // server senza risposta: Apple potrebbe averla ricevuta → si rilegge la riparazione prima di riabilitare l'invio
+        const x = e as { timeout?: boolean; status?: number };
+        if (x?.timeout || x?.status === 0) { setBusy("leggi"); try { setD(await ripDettaglio(rid, amb, sid || "")); } catch { /* resta il messaggio d'errore */ } }
+      } finally { setBusy(""); }
+    });
+  }
+  /** reso di una parte: conferma (e per GPR motivo e tipo scritti, controllati) prima di scrivere su Apple */
+  function resoParte(p: Dettaglio["parti"][number], c: string) {
+    return esclusivo(async () => {
+      if (c === "GPR") {
+        const MOTIVI = ["PNN", "CRO", "WRP", "CNC", "DUP"], TIPI = ["UOP", "DIA"];
+        const m = (await chiediTesto({ titolo: `GPR della parte ${p.codice}: motivo`, testo: "PNN parte non necessaria · CRO cliente rifiuta · WRP parte sbagliata · CNC annullo · DUP doppia", iniziale: "PNN", obbligatorio: true, righe: 1 }))?.trim().toUpperCase();
+        if (!m) return;
+        if (!MOTIVI.includes(m)) { toast.error(`Motivo GPR non valido: ${m} (usa ${MOTIVI.join(", ")})`); return; }
+        const t = (await chiediTesto({ titolo: `GPR della parte ${p.codice}: tipo`, testo: "UOP scatola chiusa · DIA parte diagnostica", iniziale: "UOP", obbligatorio: true, righe: 1 }))?.trim().toUpperCase();
+        if (!t) return;
+        if (!TIPI.includes(t)) { toast.error(`Tipo GPR non valido: ${t} (usa ${TIPI.join(", ")})`); return; }
+        if (!(await chiedi(`Reso GPR della parte ${p.codice}?`, `Motivo ${m} · tipo ${t}`, "Conferma il reso"))) return;
+        await aggiornaOra({ parti: [{ number: p.codice, sequenceNumber: p.sequenza, returnStatusCode: "GPR", returnStatusReasonCode: m, returnStatusSubtypeCode: t }] }, "parte");
+        return;
+      }
+      if (c === "DOA" || c === "SDOA") {
+        if (!(await chiedi(`Segnare la parte ${p.codice} come ${c}?`, "Si aggiunge una parte nuova al suo posto.", `Segna ${c}`))) return;
+        await aggiornaOra({ parti: [{ number: p.codice, sequenceNumber: p.sequenza, returnStatusCode: c }, { number: p.codice, relatedSequenceNumber: p.sequenza }] }, "parte");
+        return;
+      }
+      if (!(await chiedi(`Reso della parte ${p.codice}?`, `Stato del reso: ${info?.resi_parte?.[c] || c}`, "Conferma il reso"))) return;
+      await aggiornaOra({ parti: [{ number: p.codice, sequenceNumber: p.sequenza, returnStatusCode: c }] }, "parte");
+    });
+  }
+  /** misure del pacco del reso: peso e tre lati OBBLIGATORI (prima, se vuoti, partivano 1 kg e 30x20x10 inventati) */
+  function misurePacco(): { weight: string; length: string; width: string; height: string } | string {
+    const peso = parseDec(sped.peso.replace(/kg/i, ""));
+    if (peso === null || Number.isNaN(peso) || peso <= 0) return "Scrivi il peso del pacco in kg (es. 1,2)";
+    const lati = sped.lunghezza.split(/x|×|\*/i).map((v) => parseDec(v.replace(/cm/i, "")));
+    if (lati.length !== 3 || lati.some((v) => v === null || Number.isNaN(v) || v <= 0)) return "Scrivi le tre misure del pacco in cm, come 30x20x10";
+    return { weight: `${peso} kg`, length: String(lati[0]), width: String(lati[1]), height: String(lati[2]) };
   }
   async function leggiResi() {
     setBusy("resi");
@@ -95,20 +159,21 @@ export function GestioneRiparazione({ rid, amb, info, sid, operatore, onCambiata
           <span className="w-full text-xs">Bozza «Salvata per dopo»: controllabile anche in GSX web.</span>
           <Button size="sm" disabled={!!busy || (amb === "prod" && info?.invio_prod_consentito === false)} onClick={inviaBozza}
             title={amb === "prod" && info?.invio_prod_consentito === false ? "In PRODUZIONE l'invio ad Apple lo fa solo Christian: la bozza resta salvata in GSX («Salvate per dopo»)" : undefined}>{busy === "invio" ? <Loader2 className="animate-spin" /> : <Send />}Invia ad Apple</Button>
-          <Button size="sm" variant="destructive" disabled={!!busy} onClick={() => window.confirm(`Eliminare la bozza ${rid}?`) && aggiorna({ stato: "DELR", confermato: true }, "delr")}><Trash2 />Annulla bozza (DELR)</Button>
+          <Button size="sm" variant="destructive" disabled={!!busy} onClick={() => esclusivo(async () => { if (await chiedi(`Eliminare la bozza ${rid}?`, "La bozza si cancella in GSX (DELR): non si recupera.", "Elimina la bozza", true)) await aggiornaOra({ stato: "DELR", confermato: true }, "delr"); })}><Trash2 />Annulla bozza (DELR)</Button>
         </div>
       ) : !chiusa && (
         <div className="space-y-2 rounded-lg border p-2">
           <div className="flex flex-wrap gap-1.5">
             {["BEGR", "AWTP", "AWTR", "RFPU"].map((s) => (
-              <Button key={s} size="sm" variant={s === "RFPU" ? "default" : "outline"} disabled={!!busy || d.stato === s || d.nuova} onClick={() => aggiorna({ stato: s, nota: nota || undefined }, s)}>
+              <Button key={s} size="sm" variant={s === "RFPU" ? "default" : "outline"} disabled={!!busy || d.stato === s || d.nuova} onClick={() => esclusivo(async () => { if (await chiedi(`Cambiare lo stato di ${rid} in ${s}?`, `Nuovo stato GSX: ${info?.stati?.[s] || s}${nota ? `\nCon la nota: ${nota}` : ""}`, "Cambia stato", false)) await aggiornaOra({ stato: s, nota: nota || undefined }, s); })}>
                 {busy === s && <Loader2 className="animate-spin" />}{info?.stati?.[s] || s}</Button>))}
-            <Button size="sm" variant="destructive" disabled={!!busy || d.nuova} onClick={() => window.confirm(`Chiedere ad Apple l'ANNULLAMENTO di ${rid} (RCNC)? Vale solo se nessuna parte KBB/KGB è partita.`) && aggiorna({ stato: "RCNC", nota: nota || undefined, confermato: true }, "rcnc")}>Annulla riparazione (RCNC)</Button>
+            <Button size="sm" variant="destructive" disabled={!!busy || d.nuova} onClick={() => esclusivo(async () => { if (await chiedi(`Chiedere ad Apple l'ANNULLAMENTO di ${rid} (RCNC)?`, "Vale solo se nessuna parte KBB/KGB è partita.", "Chiedi l'annullamento", true)) await aggiornaOra({ stato: "RCNC", nota: nota || undefined, confermato: true }, "rcnc"); })}>Annulla riparazione (RCNC)</Button>
           </div>
           <textarea className={area} rows={2} placeholder="Nota del tecnico (si aggiunge con lo stato, o da sola)" value={nota} onChange={(e) => setNota(e.target.value)} />
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" variant="outline" disabled={!!busy || !nota.trim()} onClick={() => aggiorna({ nota }, "nota")}>Aggiungi nota</Button>
-            <select className={cn(campo, "w-64")} value="" onChange={(e) => e.target.value && aggiorna({ tecnico: e.target.value }, "tecnico")}>
+            <select className={cn(campo, "w-64")} value="" disabled={!!busy} onChange={(e) => { const t = e.target.value; if (!t) return; const n = tecnici.find((x) => x.id === t)?.nome || t;
+              esclusivo(async () => { if (await chiedi(`Cambiare il tecnico GSX di ${rid}?`, `Nuovo tecnico: ${n} (${t})`, "Cambia tecnico", false)) await aggiornaOra({ tecnico: t }, "tecnico"); }); }}>
               <option value="">Cambia tecnico GSX…</option>{tecnici.map((t) => <option key={t.id} value={t.id}>{t.nome} ({t.id})</option>)}
             </select>
             {d.nuova && <span className="text-xs text-amber-700"><Loader2 className="inline size-3 animate-spin" /> NEWO: Apple la rilascia in 30-90 s, poi si aggiorna.</span>}
@@ -123,14 +188,7 @@ export function GestioneRiparazione({ rid, amb, info, sid, operatore, onCambiata
             <Pill tono={p.a_pagamento ? "ambra" : "verde"}>{p.a_pagamento ? `a pagamento ${euro(p.prezzo)}` : "coperta"}</Pill>
             <span className="text-xs">{p.stato_ordine || ""}{p.tracking ? ` · ${p.tracking}` : ""}{p.reso ? ` · reso: ${p.reso}` : ""}{p.kgb ? ` · KGB ${p.kgb}` : ""}{p.kbb ? ` · KBB ${p.kbb}` : ""}</span>
             {!chiusa && !d.bozza && (
-              <select className={cn(campo, "h-7 w-44 text-xs")} value="" onChange={(e) => {
-                const c = e.target.value; if (!c) return;
-                if (c === "GPR") { const m = window.prompt("GPR: motivo (PNN parte non necessaria, CRO cliente rifiuta, WRP parte sbagliata, CNC annullo, DUP doppia)", "PNN"); const t = window.prompt("Tipo: UOP scatola chiusa, DIA parte diagnostica", "UOP"); if (!m || !t) return;
-                  aggiorna({ parti: [{ number: p.codice, sequenceNumber: p.sequenza, returnStatusCode: "GPR", returnStatusReasonCode: m.toUpperCase(), returnStatusSubtypeCode: t.toUpperCase() }] }, "parte"); return; }
-                if (c === "DOA" || c === "SDOA") { if (!window.confirm(`Segnare la parte ${p.codice} come ${c}? Si aggiunge una parte nuova al suo posto.`)) return;
-                  aggiorna({ parti: [{ number: p.codice, sequenceNumber: p.sequenza, returnStatusCode: c }, { number: p.codice, relatedSequenceNumber: p.sequenza }] }, "parte"); return; }
-                aggiorna({ parti: [{ number: p.codice, sequenceNumber: p.sequenza, returnStatusCode: c }] }, "parte");
-              }}>
+              <select className={cn(campo, "h-7 w-44 text-xs")} value="" disabled={!!busy} onChange={(e) => { if (e.target.value) resoParte(p, e.target.value); }}>
                 <option value="">Reso della parte…</option>{Object.entries(info?.resi_parte || {}).map(([k, n]) => <option key={k} value={k}>{n}</option>)}
               </select>)}
           </div>))}
@@ -143,8 +201,8 @@ export function GestioneRiparazione({ rid, amb, info, sid, operatore, onCambiata
                 <input className={cn(campo, "h-8")} placeholder="KGB (nuova)" value={kgb[p.sequenza]?.kgb || p.kgb || ""} onChange={(e) => setKgb({ ...kgb, [p.sequenza]: { kgb: e.target.value.toUpperCase(), kbb: kgb[p.sequenza]?.kbb || "" } })} />
                 <input className={cn(campo, "h-8")} placeholder="KBB (guasta)" value={kgb[p.sequenza]?.kbb || p.kbb || ""} onChange={(e) => setKgb({ ...kgb, [p.sequenza]: { kbb: e.target.value.toUpperCase(), kgb: kgb[p.sequenza]?.kgb || "" } })} />
               </div>))}
-            <Button size="sm" disabled={!!busy || d.nuova} onClick={() => window.confirm("Contrassegnare come COMPLETATA in GSX? Prima: diagnostica dopo la riparazione e (iPhone) configurazione di sistema; dopo non si modifica più nulla.")
-              && aggiorna({ stato: "SPCM", parti: serializzate.filter((p) => kgb[p.sequenza]?.kgb || kgb[p.sequenza]?.kbb).map((p) => ({ number: p.codice, sequenceNumber: p.sequenza, kgb: kgb[p.sequenza]?.kgb || undefined, kbb: kgb[p.sequenza]?.kbb || undefined })) }, "spcm")}>
+            <Button size="sm" disabled={!!busy || d.nuova} onClick={() => esclusivo(async () => { if (await chiedi("Contrassegnare come COMPLETATA in GSX?", "Prima: diagnostica dopo la riparazione e (iPhone) configurazione di sistema; dopo non si modifica più nulla.", "Completa (SPCM)"))
+              await aggiornaOra({ stato: "SPCM", parti: serializzate.filter((p) => kgb[p.sequenza]?.kgb || kgb[p.sequenza]?.kbb).map((p) => ({ number: p.codice, sequenceNumber: p.sequenza, kgb: kgb[p.sequenza]?.kgb || undefined, kbb: kgb[p.sequenza]?.kbb || undefined })) }, "spcm"); })}>
               {busy === "spcm" && <Loader2 className="animate-spin" />}Contrassegna come completata</Button>
           </div>)}
       </div>
@@ -158,23 +216,28 @@ export function GestioneRiparazione({ rid, amb, info, sid, operatore, onCambiata
           <div key={`${x.repairId}${x.sequenza}`} className="mb-1 flex flex-wrap items-center gap-2 border-b pb-1 text-xs">
             <b className="font-mono">{x.parte}</b> {x.descrizione} · {x.motivo} · stato {x.stato || "—"} · ordine reso {x.ordine_reso || "—"}
             <Pill tono={x.livello === "scaduto" ? "rosso" : x.livello === "urgente" ? "ambra" : "verde"}>{x.scade_il ? `scade ${x.scade_il.split("-").reverse().join("/")} (${x.giorni_rimasti} gg)` : "scadenza ?"}</Pill>
-            <Button size="sm" variant="outline" onClick={() => ripDocumento(amb, "returnLabel", [{ repairId: x.repairId, returnType: x.tipo_reso || "CI_ON_REPAIR_RETURN_KBB", sequenceNumber: String(x.sequenza), ...(x.ordine_reso ? { returnOrderNumber: x.ordine_reso } : {}) }]).catch(toastErrore)}><Tag />Etichetta</Button>
-            <Button size="sm" variant="outline" disabled={!!busy} onClick={async () => {
+            <Button size="sm" variant="outline" disabled={!!busy} onClick={() => esclusivo(() => ripDocumento(amb, "returnLabel", [{ repairId: x.repairId, returnType: x.tipo_reso || "CI_ON_REPAIR_RETURN_KBB", sequenceNumber: String(x.sequenza), ...(x.ordine_reso ? { returnOrderNumber: x.ordine_reso } : {}) }]).then(() => undefined).catch(toastErrore))}><Tag />Etichetta</Button>
+            <Button size="sm" variant="outline" disabled={!!busy} onClick={() => esclusivo(async () => {
+              if (!(await chiedi(`Mettere la parte ${x.parte} nel reso${bulk ? ` ${bulk}` : ""}?`, `Riparazione ${x.repairId} · parte #${x.sequenza}`, "Metti nel reso", false))) return;
+              setBusy("reso");
               try { const r = await ripResiGestisci({ amb, bulkReturn: bulk || undefined, parti: [{ action: "CREATE", repairId: x.repairId, sequenceNumber: x.sequenza, returnOrderNumber: x.ordine_reso || undefined, partNumber: x.parte }], sid });
-                if (r.bulkReturn) setBulk(r.bulkReturn); toast.success(`Parte nel reso ${r.bulkReturn || bulk}`); } catch (e) { toastErrore(e); } }}>Metti nel reso</Button>
+                if (r.bulkReturn) setBulk(r.bulkReturn); toast.success(`Parte nel reso ${r.bulkReturn || bulk}`); } catch (e) { toastErrore(e); } finally { setBusy(""); } })}>{busy === "reso" && <Loader2 className="animate-spin" />}Metti nel reso</Button>
           </div>))}
         {bulk && (
           <div className="mt-2 grid gap-1 sm:grid-cols-4">
             <span className="sm:col-span-4 text-xs font-semibold">Reso {bulk}: conferma la spedizione UPS</span>
             <input className={cn(campo, "h-8")} placeholder="Codice corriere GSX" value={sped.carrierCode} onChange={(e) => setSped({ ...sped, carrierCode: e.target.value })} />
             <input className={cn(campo, "h-8")} placeholder="Tracking" value={sped.trackingNumber} onChange={(e) => setSped({ ...sped, trackingNumber: e.target.value })} />
-            <input className={cn(campo, "h-8")} placeholder="Peso (es. 1 kg)" value={sped.peso} onChange={(e) => setSped({ ...sped, peso: e.target.value })} />
-            <input className={cn(campo, "h-8")} placeholder="L×L×A cm (30x20x10)" value={sped.lunghezza} onChange={(e) => setSped({ ...sped, lunghezza: e.target.value })} />
+            <input className={cn(campo, "h-8")} placeholder="Peso kg (obbligatorio, es. 1,2)" value={sped.peso} onChange={(e) => setSped({ ...sped, peso: e.target.value })} />
+            <input className={cn(campo, "h-8")} placeholder="Misure cm L×L×A (obbligatorie, es. 30x20x10)" value={sped.lunghezza} onChange={(e) => setSped({ ...sped, lunghezza: e.target.value })} />
             <div className="flex gap-1 sm:col-span-4">
-              <Button size="sm" disabled={!!busy || !sped.carrierCode || !sped.trackingNumber} onClick={async () => {
-                const [l, w, h] = sped.lunghezza.split(/x|×/i).map((v) => v.trim());
+              <Button size="sm" disabled={!!busy || !sped.carrierCode || !sped.trackingNumber || typeof misurePacco() === "string"} title={typeof misurePacco() === "string" ? String(misurePacco()) : undefined} onClick={() => esclusivo(async () => {
+                const m = misurePacco();
+                if (typeof m === "string") { toast.error(m); return; }
+                if (!(await chiedi(`Confermare la spedizione del reso ${bulk}?`, `Corriere ${sped.carrierCode} · tracking ${sped.trackingNumber}\nPacco ${m.weight} · ${m.length}x${m.width}x${m.height} cm`, "Conferma spedizione", false))) return;
+                setBusy("spedizione");
                 try { const r = await ripResiConferma({ amb, bulkReturn: bulk, spedizione: { carrierCode: sped.carrierCode, trackingNumber: sped.trackingNumber,
-                  packageMeasurements: { weight: sped.peso || "1 kg", length: l || "30", width: w || "20", height: h || "10" } } }); toast.success(`Spedizione confermata${r.tracking_url ? ` · ${r.tracking_url}` : ""}`); } catch (e) { toastErrore(e); } }}>Conferma spedizione</Button>
+                  packageMeasurements: m } }); toast.success(`Spedizione confermata${r.tracking_url ? ` · ${r.tracking_url}` : ""}`); } catch (e) { toastErrore(e); } finally { setBusy(""); } })}>{busy === "spedizione" && <Loader2 className="animate-spin" />}Conferma spedizione</Button>
               <Button size="sm" variant="outline" onClick={() => ripDocumento(amb, "returnsPackingList", [{ bulkReturnId: bulk }]).catch(toastErrore)}>Packing list</Button>
             </div>
           </div>)}

@@ -9,9 +9,10 @@ import { CheckCircle2, ChevronLeft, ChevronRight, Loader2, Paperclip, Send, Shie
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { toastErrore } from "@/lib/errori";
+import { conferma } from "@/components/Conferma";
 import { area, campo, Campo, Pill } from "../scheda/ui";
 import {
-  ripAggiorna, ripAllegato, ripBozza, ripComponenti, ripDettaglio, ripDomande, ripIdoneita, ripInvia, ripModalitaRiparazione, ripProdotto,
+  ripAggiorna, ripAllegato, ripBozza, ripComponenti, ripDettaglio, ripElenco, ripDomande, ripIdoneita, ripInvia, ripModalitaRiparazione, ripProdotto,
   ripProposta, ripRicambi, ripScheda, ripScorciatoie, ripTecnici, risposteAlbero, domandeMancanti, tutelaAmmessa,
   type Ambiente, type Componente, type Dettaglio, type Difetto, type DomandeApple, type Esito, type Idoneita, type InfoAmbiente,
   type Pratica, type Prodotto, type Ricambio, type Riepilogo, type Risposte, type Scorciatoia, type Tecnico,
@@ -53,6 +54,7 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
   const [esitoInvio, setEsitoInvio] = useState<Esito | null>(null);
   const [conferme, setConferme] = useState<Record<string, boolean>>({});
   const [inviata, setInviata] = useState<string>("");
+  const [incerto, setIncerto] = useState<string>("");   // invio senza risposta: ISO dell'ora da cui cercare
   const [dett, setDett] = useState<Dettaglio | null>(null);
   const [scelte, setScelte] = useState<{ codice: string; nome: string }[]>([]);
   const [compSel, setCompSel] = useState("");
@@ -181,24 +183,63 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
     if (mancanti.length) { setPasso(3); toast.error(`Domande Apple obbligatorie senza risposta: ${mancanti.join(" · ")}`); return false; }
     return true;
   }
-  async function inviaDiretta() {
-    if (!(await prontaPerApple())) return;
-    if (!window.confirm("Inviare SUBITO la riparazione ad Apple, senza bozza? In produzione diventa una riparazione vera.")) return;
-    await invia();
+  // 14/12/2026 (lotto 3 punto 4): un solo invio alla volta. `busy` è uno stato (si aggiorna al render dopo): un doppio clic
+  // rapido passava due volte prima che il pulsante si spegnesse → due bozze o due riparazioni ad Apple. Il blocco è un ref,
+  // acceso SUBITO (prima di ogni await, anche della verifica) e spento solo alla fine.
+  const inCorso = useRef(false);
+  async function esclusivo(fn: () => Promise<void>) {
+    if (inCorso.current) return;
+    inCorso.current = true;
+    try { await fn(); } finally { inCorso.current = false; }
   }
-  async function salvaBozza() {
-    if (!(await prontaPerApple())) return;
-    setBusy("bozza");
-    try {
-      const tec = tecnici.find((t) => t.id === p.tecnico);
-      const r = await ripBozza({ amb, pratica: pratica(), sid, operatore, repairId: rid || undefined, prodotto, tecnico_nome: tec?.nome });
-      setIdon(r.idoneita);
-      if (!r.salvata) { toast.error(r.messaggio || "Apple blocca la riparazione"); return; }
-      setRid(r.repairId!); setRiep(r.riepilogo!);
-      toast.success(`Bozza ${r.repairId} salvata in GSX («Salvata per dopo»)`);
-    } catch (e) { toastErrore(e); } finally { setBusy(""); }
+  /** conferma prima di «Invia ad Apple»: ambiente, seriale e totale (in produzione è una riparazione vera) */
+  async function confermaInvio(senzaBozza: boolean): Promise<boolean> {
+    const seriale = p.seriale || riep?.dispositivo?.seriale || prodotto?.seriale || prodotto?.imei || "—";
+    const d = riep?.dettaglio_apple;
+    const stima = p.parti.reduce((t, x) => t + (Number(x.prezzo) || 0), 0);
+    const totale = d?.totale ? `${euro(d.totale)} (totale Apple)` : p.parti.length ? `${euro(stima)} (stima dei ricambi: il totale definitivo lo calcola Apple)` : "nessun ricambio";
+    const prod = amb === "prod";
+    return conferma({
+      titolo: prod ? "Inviare la riparazione ad Apple in PRODUZIONE?" : "Inviare la riparazione ad Apple (PROVA)?",
+      testo: [
+        `Ambiente: ${prod ? "PRODUZIONE — diventa una riparazione Apple vera" : "PROVA Apple (UAT), nessuna riparazione vera"}`,
+        `Seriale: ${seriale}`,
+        `Totale: ${totale}`,
+        ...(senzaBozza ? ["Invio diretto, senza passare dalla bozza in GSX."] : rid ? [`Bozza: ${rid}`] : []),
+      ].join("\n"),
+      ok: "Invia ad Apple", pericolo: prod,
+    });
   }
-  async function invia() {
+  function inviaDiretta() {
+    return esclusivo(async () => {
+      setBusy("invio");
+      let pronta = false;
+      try { pronta = await prontaPerApple(); } finally { setBusy(""); }
+      if (!pronta || !(await confermaInvio(true))) return;
+      await eseguiInvio();
+    });
+  }
+  function salvaBozza() {
+    return esclusivo(async () => {
+      setBusy("bozza");
+      try {
+        if (!(await prontaPerApple())) return;
+        const tec = tecnici.find((t) => t.id === p.tecnico);
+        const r = await ripBozza({ amb, pratica: pratica(), sid, operatore, repairId: rid || undefined, prodotto, tecnico_nome: tec?.nome });
+        setIdon(r.idoneita);
+        if (!r.salvata) { toast.error(r.messaggio || "Apple blocca la riparazione"); return; }
+        setRid(r.repairId!); setRiep(r.riepilogo!);
+        toast.success(`Bozza ${r.repairId} salvata in GSX («Salvata per dopo»)`);
+      } catch (e) { toastErrore(e); } finally { setBusy(""); }
+    });
+  }
+  function invia() {
+    return esclusivo(async () => {
+      if (!(await confermaInvio(!rid))) return;
+      await eseguiInvio();
+    });
+  }
+  async function eseguiInvio() {
     setBusy("invio");
     try {
       // 30/11/2026 (Christian): senza bozza si invia direttamente la pratica (repair/create), con bozza si converte la bozza
@@ -206,13 +247,35 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
       setEsitoInvio(r.esito);
       if (!r.creata) { toast.error(r.messaggio); return; }
       setInviata(r.repairId!); toast.success(r.messaggio); onFatto?.(r.repairId!);
-    } catch (e) { toastErrore(e); } finally { setBusy(""); }
+    } catch (e) {
+      toastErrore(e);
+      // 14/12/2026 (lotto 3 punto 4, gsxRip timeout 170 s): se il server non ha risposto Apple potrebbe averla ricevuta lo
+      // stesso. L'invio resta spento finché non si rileggono le riparazioni del seriale («Controlla su Apple»).
+      const x = e as { timeout?: boolean; status?: number };
+      if (x?.timeout || x?.status === 0) setIncerto(new Date(Date.now() - 5 * 60_000).toISOString());
+    } finally { setBusy(""); }
   }
-  async function annullaBozza() {
-    if (!rid || !window.confirm(`Eliminare la bozza ${rid} da GSX (DELR)?`)) return;
-    setBusy("annulla");
-    try { await ripAggiorna({ amb, repairId: rid, stato: "DELR", confermato: true, sid, operatore }); toast.success(`Bozza ${rid} eliminata`); setRid(""); setRiep(null); onChiudi?.(); }
-    catch (e) { toastErrore(e); } finally { setBusy(""); }
+  /** dopo un invio senza risposta: cerca le riparazioni di questo seriale nate da poco prima dell'invio */
+  function controllaIncerto() {
+    return esclusivo(async () => {
+      setBusy("controllo");
+      try {
+        const ser = (p.seriale || riep?.dispositivo?.seriale || "").toUpperCase();
+        const { riparazioni } = await ripElenco(amb);
+        const trovata = riparazioni.find((x) => (x.seriale || "").toUpperCase() === ser && !x.bozza && (x.inviata_il || x.created_at) >= incerto);
+        if (trovata) { setInviata(trovata.repair_id); setIncerto(""); toast.success(`Apple l'aveva ricevuta: riparazione ${trovata.repair_id}`); onFatto?.(trovata.repair_id); }
+        else if (rid && !(await ripDettaglio(rid, amb, sid || "")).bozza) { setInviata(rid); setIncerto(""); toast.success(`Apple l'aveva ricevuta: riparazione ${rid}`); onFatto?.(rid); }
+        else { setIncerto(""); toast.info("Nessuna riparazione nuova per questo seriale: si può riprovare l'invio"); }
+      } catch (e) { toastErrore(e); } finally { setBusy(""); }
+    });
+  }
+  function annullaBozza() {
+    return esclusivo(async () => {
+      if (!rid || !(await conferma({ titolo: `Eliminare la bozza ${rid} da GSX?`, testo: "La bozza si cancella in GSX (DELR): non si recupera.", ok: "Elimina la bozza", pericolo: true }))) return;
+      setBusy("annulla");
+      try { await ripAggiorna({ amb, repairId: rid, stato: "DELR", confermato: true, sid, operatore }); toast.success(`Bozza ${rid} eliminata`); setRid(""); setRiep(null); onChiudi?.(); }
+      catch (e) { toastErrore(e); } finally { setBusy(""); }
+    });
   }
   // dopo l'invio: lettura ogni 15 s finché Apple non la rilascia (NEWO → RLSD); POCR = blocco credito
   useEffect(() => {
@@ -480,14 +543,19 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
               <p>Si salva prima la <b>bozza in GSX</b> (stato GX03 «Salvata per dopo», controllabile anche da GSX web), poi compare il riepilogo di Apple con i pulsanti per l&apos;invio.</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <Button disabled={!!busy || ro} onClick={salvaBozza}>{busy === "bozza" ? <Loader2 className="animate-spin" /> : <Save />}Verifica e salva la bozza</Button>
-                {!noInvio && !inviata && <Button variant="destructive" disabled={!!busy || ro} onClick={inviaDiretta} title="repair/create diretto, senza passare dalla bozza">
+                {!noInvio && !inviata && <Button variant="destructive" disabled={!!busy || ro || !!incerto} onClick={inviaDiretta} title="repair/create diretto, senza passare dalla bozza">
                   {busy === "invio" ? <Loader2 className="animate-spin" /> : <Send />}Invia subito ad Apple (senza bozza)</Button>}
               </div>
+            </div>)}
+          {incerto && !inviata && (
+            <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border-2 border-red-500 bg-red-50 p-2 text-sm text-red-900 dark:bg-red-950/40 dark:text-red-100">
+              <span className="min-w-0 flex-1"><b>Il server non ha risposto all&apos;invio.</b> Apple potrebbe averla ricevuta lo stesso: prima di riprovare controlla le riparazioni di questo seriale.</span>
+              <Button size="sm" disabled={!!busy} onClick={controllaIncerto}>{busy === "controllo" && <Loader2 className="animate-spin" />}Controlla su Apple</Button>
             </div>)}
           {riep && <RiepilogoApple r={riep} rid={rid} amb={amb} prezzi={Object.fromEntries(p.parti.map((x) => [x.number, x.prezzo ?? null]))} />}
           {esitoInvio && <MessaggiApple esito={esitoInvio} conferme={conferme} onConferma={(id, v) => setConferme((c) => ({ ...c, [id]: v }))} />}
           {!riep && !inviata && !!esitoInvio?.da_confermare.length && (
-            <div className="flex justify-end"><Button disabled={!!busy || esitoInvio.da_confermare.some((m) => !conferme[m.id!])} onClick={invia}>
+            <div className="flex justify-end"><Button disabled={!!busy || !!incerto || esitoInvio.da_confermare.some((m) => !conferme[m.id!])} onClick={invia}>
               {busy === "invio" ? <Loader2 className="animate-spin" /> : <Send />}Conferma e invia ad Apple</Button></div>)}
           {riep && !inviata && noInvio && (
             <div className="rounded-lg border-2 border-amber-500 bg-amber-50 p-2 text-sm dark:bg-amber-950/30">
@@ -497,7 +565,7 @@ export function Procedura({ amb, info, sid, serialeIniziale, operatore, scorciat
               <Button variant="destructive" disabled={!!busy} onClick={annullaBozza}>{busy === "annulla" ? <Loader2 className="animate-spin" /> : <Trash2 />}Annulla bozza</Button>
               <Button variant="outline" disabled={!!busy} onClick={salvaBozza} title="Ri-salva la bozza con le modifiche">Aggiorna bozza</Button>
               <Button variant="outline" disabled={!!busy} onClick={() => { toast.success(`Bozza ${rid} lasciata in GSX: controllala in «Salvate per dopo»`); onFatto?.(rid); onChiudi?.(); }}>Lascia in bozza (controllo su GSX)</Button>
-              <Button disabled={!!busy || noInvio || (esitoInvio?.da_confermare.length ? esitoInvio.da_confermare.some((m) => !conferme[m.id!]) : false)} onClick={invia}
+              <Button disabled={!!busy || noInvio || !!incerto || (esitoInvio?.da_confermare.length ? esitoInvio.da_confermare.some((m) => !conferme[m.id!]) : false)} onClick={invia}
                 title={noInvio ? "In PRODUZIONE l'invio ad Apple lo fa solo Christian: la bozza resta salvata in GSX («Salvate per dopo»)" : undefined}>
                 {busy === "invio" ? <Loader2 className="animate-spin" /> : <Send />}Invia ad Apple</Button>
             </div>)}
