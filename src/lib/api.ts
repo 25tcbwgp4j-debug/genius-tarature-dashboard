@@ -1663,8 +1663,8 @@ export async function cassaScontrino(body: { righe: RigaCassa[]; pagamenti: Paga
   acconto_scheda?: number;
   /** incasso di un ordine cliente (/cassa?ordine=…): lo scontrino diventa acconto/saldo dell'ordine */ documento_id?: string },
   chiave?: string): Promise<Scontrino & { ordine?: { id: string; sigla: string }; avvisi_scorta?: AvvisoScorta[]; scheda_collegata?: SchedaCollegata }> {
-  const r = await fetchAPI('/api/cassa/scontrini', { method: 'POST', body: JSON.stringify(body), timeoutMs: CASSA_INVIO_TIMEOUT_MS,
-    headers: headerIdempotenza(chiave, `sc-${varianteCarrello(body.righe, body.pagamenti)}`) });
+  const r = await inTempoCassa(fetchAPI('/api/cassa/scontrini', { method: 'POST', body: JSON.stringify(body), timeoutMs: CASSA_INVIO_TIMEOUT_MS,
+    headers: headerIdempotenza(chiave, `sc-${varianteCarrello(body.righe, body.pagamenti)}`) }), "scontrini");
   avvisaDocumentoEmesso();
   return r;
 }
@@ -1676,7 +1676,16 @@ function varianteCarrello(righe: RigaCassa[], pagamenti?: { modalita: string; im
   for (let i = 0; i < t.length; i++) h = (Math.imul(31, h) + t.charCodeAt(i)) | 0;
   return (h >>> 0).toString(36);
 }
-const CASSA_INVIO_TIMEOUT_MS = 30_000;
+/** 14/12/2026 (revisione prima del deploy): 90 s (prima 30) — lo scontrino o la fattura possono essere già emessi
+ *  quando il gestionale tarda a rispondere; allo scadere si dice di guardare l'elenco prima di riprovare. */
+const CASSA_INVIO_TIMEOUT_MS = 90_000;
+async function inTempoCassa<T>(p: Promise<T>, elenco: "scontrini" | "fatture"): Promise<T> {
+  try { return await p; } catch (e) {
+    const err = e as ApiError;
+    if (err?.timeout) err.message = `Il gestionale non ha risposto in tempo: controlla l'elenco degli ${elenco} prima di riprovare`;
+    throw err;
+  }
+}
 export async function cassaScontrini(giorno = '', attivita = '') { return fetchAPI(`/api/cassa/scontrini?giorno=${giorno}&attivita=${attivita}`); }
 export async function cassaAnnulla(id: string) { return fetchAPI(`/api/cassa/scontrini/${id}/annulla`, { method: 'POST' }); }
 /** Reso (anche parziale) o annullo di uno scontrino GIÀ EMESSO: nasce un documento negativo nella cassa di oggi. */
@@ -1690,8 +1699,8 @@ export async function cassaRiprova(id: string, b: { operatore: string; conferma:
 }
 export async function cassaFattura(body: { righe: RigaCassa[]; pagamenti?: { modalita: string }[]; pagata?: boolean; operatore: string; attivita?: string; scheda_id?: string },
   chiave?: string): Promise<Fattura & { scheda_collegata?: SchedaCollegata }> {
-  return fetchAPI('/api/cassa/fattura', { method: 'POST', body: JSON.stringify(body), timeoutMs: CASSA_INVIO_TIMEOUT_MS,
-    headers: headerIdempotenza(chiave, `ft-${varianteCarrello(body.righe)}`) });
+  return inTempoCassa(fetchAPI('/api/cassa/fattura', { method: 'POST', body: JSON.stringify(body), timeoutMs: CASSA_INVIO_TIMEOUT_MS,
+    headers: headerIdempotenza(chiave, `ft-${varianteCarrello(body.righe)}`) }), "fatture");
 }
 
 // === CASSA DEL GIORNO (ex Excel BASE CASSA) — 30/09/2026 ===
