@@ -111,7 +111,15 @@ export function AnnullaEFattura({ scontrino, cliente: clienteIniziale, onClose, 
   }
   const set = (k: keyof FattControparte, v: string) => setC((p) => ({ ...p, [k]: v }));
 
-  async function conferma() {
+  // 14/12/2026 (lotto 3 punto 8): una sola azione alla volta su annullo e fattura (ref acceso subito, prima di confirm/await)
+  const inCorso = useRef(false);
+  async function esclusivo(fn: () => Promise<void>) {
+    if (inCorso.current) return;
+    inCorso.current = true;
+    try { await fn(); } finally { inCorso.current = false; }
+  }
+  const conferma = () => esclusivo(confermaOra);
+  async function confermaOra() {
     if (!scontrino) return;
     if (!operatore) { chiediOperatore(); return; }
     const cp: FattControparte = { ...c, paese: "IT" };
@@ -127,25 +135,29 @@ export function AnnullaEFattura({ scontrino, cliente: clienteIniziale, onClose, 
     } catch (e) { toastErrore(e); } finally { setBusy(false); }
   }
 
-  async function riprovaAnnullo() {
+  const riprovaAnnullo = () => esclusivo(riprovaAnnulloOra);
+  async function riprovaAnnulloOra() {
     if (!st?.annullo_id) return;
     // 13/12/2026 (esame integrale, lotto 1 punto 4): «Riprova» con operatore e conferma che il registratore non l'ha stampato
     if (!operatore) { chiediOperatore(); return; }
     if (!confirm("Il registratore NON ha stampato il documento di annullo? Controlla prima di confermare: se è uscito, rimetterlo in coda lo ristampa.")) return;
-    try { await cassaRiprova(st.annullo_id, { operatore, conferma: "non_stampato" }); setSt({ ...st, stato: "in_attesa", errore: null }); onCambiato?.(); } catch (e) { toastErrore(e); }
+    setBusy(true);
+    try { await cassaRiprova(st.annullo_id, { operatore, conferma: "non_stampato" }); setSt({ ...st, stato: "in_attesa", errore: null }); onCambiato?.(); } catch (e) { toastErrore(e); } finally { setBusy(false); }
   }
-  async function rinuncia() {
+  const rinuncia = () => esclusivo(async () => {
     if (!st?.annullo_id || !confirm("Rinunciare? Lo scontrino resta valido e la fattura non si fa.")) return;
+    setBusy(true);
     try { await cassaAnnulla(st.annullo_id); setSt(null); onCambiato?.(); toast.success("Annullo tolto dalla coda: lo scontrino resta valido"); }
-    catch (e) { toastErrore(e); }
-  }
-  async function creaFattura() {
+    catch (e) { toastErrore(e); } finally { setBusy(false); }
+  });
+  const creaFattura = () => esclusivo(async () => {
     if (!st?.annullo_id) return;
+    setBusy(true);
     try {
       const f = await cassaAnnullaEFatturaRiprovaFattura(st.annullo_id);
       setSt({ ...st, stato: "fatta", fattura_id: f.id, errore: null }); onCambiato?.();
-    } catch (e) { toastErrore(e); }
-  }
+    } catch (e) { toastErrore(e); } finally { setBusy(false); }
+  });
 
   const campo = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
   const lab = "text-xs text-muted-foreground";
@@ -189,10 +201,10 @@ export function AnnullaEFattura({ scontrino, cliente: clienteIniziale, onClose, 
                   {annulloFatto ? "Lo scontrino è annullato ma la fattura non è stata creata." : "Annullo NON riuscito: la fattura non è stata creata e lo scontrino resta valido."}</div>
                 {st.errore && <div className="text-xs">Motivo: {st.errore}</div>}
                 {annulloFatto
-                  ? <Button className="h-11 w-full" onClick={creaFattura}><FileText /> Crea ora la fattura</Button>
+                  ? <Button className="h-11 w-full" disabled={busy} onClick={creaFattura}>{busy ? <Loader2 className="animate-spin" /> : <FileText />} Crea ora la fattura</Button>
                   : <div className="flex flex-wrap gap-2">
-                      <Button className="h-11 flex-1" variant="secondary" onClick={riprovaAnnullo}><RotateCcw /> Riprova l&apos;annullo</Button>
-                      <Button className="h-11 flex-1" variant="ghost" onClick={rinuncia}>Rinuncia</Button>
+                      <Button className="h-11 flex-1" variant="secondary" disabled={busy} onClick={riprovaAnnullo}><RotateCcw /> Riprova l&apos;annullo</Button>
+                      <Button className="h-11 flex-1" variant="ghost" disabled={busy} onClick={rinuncia}>Rinuncia</Button>
                     </div>}
               </div>
             )}

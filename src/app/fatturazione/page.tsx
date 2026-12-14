@@ -36,6 +36,7 @@ import type { FattStoricoPrezzo } from "@/lib/api";
 import { MODALITA_LABEL, MODALITA_RICEVUTE, MODALITA_SOCIETA, SOCIETA_LABEL, STATI, TIPI_LABEL, dataIt, eur } from "./util";
 import { annoRoma, oggiRoma } from "@/lib/date";
 import { toastErrore } from "@/lib/errori";
+import { conferma } from "@/components/Conferma";
 
 type Tab = "emessa" | "ricevuta" | "incassare" | "pagare" | "clienti" | "fornitori" | "chiusure" | "esiti" | "commercialista" | "sessioni" | "scontrini";
 interface Esito { id: string; tipo: string; descrizione: string; data: string;
@@ -228,12 +229,20 @@ function Pagina() {
   ] : [];
   const maxMese = Math.max(1, ...(rie?.mesi || []).map((m) => Math.max(m.fatturato + (m.corrispettivi || 0), m.acquisti)));
   const selIds = Object.keys(sel).filter((k) => sel[k] && !k.startsWith("scontrino:"));   // gli scontrini sono in sola lettura
+  // 14/12/2026 (lotto 3 punto 8): «Segna incassate/pagate» con blocco del doppio clic e modalità scritta in italiano
+  // (la conferma mostrava «pos_sumup»); dialogo dell'app al posto di confirm() del browser.
+  const [incassando, setIncassando] = useState(false);
+  const incassoInCorso = useRef(false);
   async function incassaSelezionate() {
-    if (!selIds.length) return;
+    if (!selIds.length || incassoInCorso.current) return;
     if (!modMulti) { toast.error("Scegli come sono state pagate (come risulta dall'estratto)"); return; }
-    if (!confirm(`Segnare ${selIds.length} fatture come ${tab === "emessa" ? "incassate" : "pagate"} (${modMulti}, oggi)?`)) return;
-    try { await fattPagamentoMultiplo({ ids: selIds, modalita: modMulti as FattModalita }); toast.success(`${selIds.length} fatture aggiornate`); carica(); }
-    catch (e) { toastErrore(e); }
+    incassoInCorso.current = true;
+    try {
+      const come = MODALITA_LABEL[modMulti] || modMulti;
+      if (!(await conferma({ titolo: `Segnare ${selIds.length} fatture come ${tab === "emessa" ? "incassate" : "pagate"}?`, testo: `Pagamento: ${come}, con la data di oggi.`, ok: tab === "emessa" ? "Segna incassate" : "Segna pagate" }))) return;
+      setIncassando(true);
+      await fattPagamentoMultiplo({ ids: selIds, modalita: modMulti as FattModalita }); toast.success(`${selIds.length} fatture aggiornate`); carica();
+    } catch (e) { toastErrore(e); } finally { setIncassando(false); incassoInCorso.current = false; }
   }
   /** Gingy (15/10/2026): bozze arrivate da Vatican Suite → «Emetti selezionate» (una alla volta, si ferma sugli errori). */
   async function emettiSelezionate() {
@@ -487,7 +496,7 @@ function Pagina() {
             <option value="">— come è stata pagata? —</option>
             {((tab === "ricevuta" ? MODALITA_RICEVUTE : (MODALITA_SOCIETA[societa] || MODALITA_SOCIETA.genius).filter((m) => m !== "assegno")) as FattModalita[]).map((m) => <option key={m} value={m}>{MODALITA_LABEL[m]}</option>)}
           </select>
-          <Button size="sm" onClick={incassaSelezionate}><Wallet /> Segna {tab === "emessa" ? "incassate" : "pagate"}</Button>
+          <Button size="sm" disabled={incassando} onClick={incassaSelezionate}>{incassando ? <Loader2 className="animate-spin" /> : <Wallet />} Segna {tab === "emessa" ? "incassate" : "pagate"}</Button>
           {tab === "emessa" && !genius && righe.some((f) => sel[f.id] && f.stato === "bozza") && (
             <Button size="sm" variant="default" disabled={emettendo} onClick={emettiSelezionate}>
               {emettendo ? <Loader2 className="animate-spin" /> : <Send />} Emetti selezionate

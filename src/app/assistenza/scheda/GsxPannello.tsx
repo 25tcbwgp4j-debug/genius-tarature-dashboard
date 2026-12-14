@@ -39,6 +39,9 @@ export function GsxPannello({ g, errore, autoRicambi, onInserisci, onAggiorna, a
 }) {
   const [ricLetti, setRic] = useState<GsxRicambi | null>(null);
   const [ripLetti, setRip] = useState<GsxRiparazione[] | null>(null);
+  // 14/12/2026 (lotto 3 punto 7): riparazioni non lette → avviso con «Riprova», non «nessuna riparazione aperta»
+  const [errRip, setErrRip] = useState<string | null>(null);
+  const [tentativoRip, setTentativoRip] = useState(0);
   const [busy, setBusy] = useState(false);
   const [filtro, setFiltro] = useState("");
   const [varianti, setVarianti] = useState(false);
@@ -64,9 +67,10 @@ export function GsxPannello({ g, errore, autoRicambi, onInserisci, onAggiorna, a
       setBusy(true);
       gsxRicambi(g.seriale).then((r) => { if (vivo) setRic(r); }).catch(toastErrore).finally(() => { if (vivo) setBusy(false); });
     }
-    if (!g.riparazioni) gsxRiparazioni(g.seriale).then((r) => { if (vivo) setRip(r.riparazioni); }).catch(() => { if (vivo) setRip([]); });
+    if (!g.riparazioni) gsxRiparazioni(g.seriale).then((r) => { if (vivo) { setRip(r.riparazioni); setErrRip(null); } })
+      .catch((e) => { if (vivo) setErrRip(e instanceof Error ? e.message : String(e)); });
     return () => { vivo = false; };
-  }, [autoRicambi, g]);
+  }, [autoRicambi, g, tentativoRip]);
 
   const righe = useMemo(() => {
     if (!ric) return [];
@@ -122,6 +126,9 @@ export function GsxPannello({ g, errore, autoRicambi, onInserisci, onAggiorna, a
         </div>
       </div>
 
+      {errRip && !rip && <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-red-300 bg-red-50 px-2 py-1 text-xs text-red-950 dark:bg-red-950/30 dark:text-red-100">
+        <span className="min-w-0 flex-1">⚠️ Riparazioni GSX NON lette ({errRip}): non si sa se ce n&apos;è una aperta.</span>
+        <Button size="sm" variant="outline" onClick={() => { setErrRip(null); setTentativoRip((n) => n + 1); }}>Riprova</Button></div>}
       {/* avvisi che cambiano il lavoro */}
       {(g.sostituito || g.trova_verifica || g.dep || g.modalita_riparazione || g.prestito || aperte.length > 0 || g.idoneita?.bloccata) && (
         <div className="mt-2 space-y-1 text-xs">

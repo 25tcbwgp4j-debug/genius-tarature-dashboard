@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { FilePlus2, Loader2, MessageCircle, Search, Send, Sparkles, UserPlus, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toastErrore } from "@/lib/errori";
+import { conferma } from "@/components/Conferma";
 import { listConversations, listMessages, sendText, usaChatApple, type ChatMessage, type Conversation } from "@/lib/chat-api";
 import { assNomiNumeri, assRichiestaNuova, assStaffConversazioni, assStaffInviaProposta, assStaffMediaUrl, assStaffMessaggi, assStaffProposte, assStaffRiepilogo, assStaffScartaProposta,
   type NomeNumero, type StaffConv, type StaffFiltro, type StaffMsg, type StaffProposta, type StaffRiepilogo } from "@/lib/assistenza";
@@ -384,12 +385,21 @@ function RispostaProposta({ p, fatto }: { p: StaffProposta; fatto: () => void })
   const { admin } = usePermessi();
   const [testo, setTesto] = useState(p.proposta || "");
   const [busy, setBusy] = useState(false);
+  // 14/12/2026 (lotto 3 punto 8): una sola azione alla volta (ref acceso subito: lo stato arriva al render dopo)
+  const inCorso = useRef(false);
   async function invia() {
-    setBusy(true);
-    try { const r = await assStaffInviaProposta(p.id, testo); toast.success(r.messaggio); fatto(); } catch (e) { toastErrore(e); } finally { setBusy(false); }
+    if (inCorso.current || !testo.trim()) return;
+    inCorso.current = true; setBusy(true);
+    try { const r = await assStaffInviaProposta(p.id, testo); toast.success(r.messaggio); fatto(); } catch (e) { toastErrore(e); } finally { setBusy(false); inCorso.current = false; }
   }
   async function scarta() {
-    try { await assStaffScartaProposta(p.id); toast.success("Proposta scartata"); fatto(); } catch (e) { toastErrore(e); }
+    if (inCorso.current) return;
+    inCorso.current = true;
+    try {
+      if (!(await conferma({ titolo: "Scartare la risposta proposta?", testo: "La proposta sparisce e al cliente non parte nulla.", ok: "Scarta la proposta" }))) return;
+      setBusy(true);
+      await assStaffScartaProposta(p.id); toast.success("Proposta scartata"); fatto();
+    } catch (e) { toastErrore(e); } finally { setBusy(false); inCorso.current = false; }
   }
   return (
     <div className="space-y-2 border-t bg-amber-50/60 p-3 dark:bg-amber-950/20">
@@ -399,7 +409,7 @@ function RispostaProposta({ p, fatto }: { p: StaffProposta; fatto: () => void })
         {admin ? <Button size="sm" disabled={busy || !testo.trim()} onClick={invia}>{busy ? <Loader2 className="animate-spin" /> : <Send />}Invia dal 334</Button>
           : <span className="text-xs text-muted-foreground">Sul 334 invia solo il titolare: copia il testo e rispondi dal telefono del negozio.</span>}
         <Button size="sm" variant="outline" onClick={() => { navigator.clipboard?.writeText(testo); toast.success("Testo copiato"); }}>Copia testo</Button>
-        {admin && <Button size="sm" variant="ghost" onClick={scarta}>Scarta</Button>}
+        {admin && <Button size="sm" variant="ghost" disabled={busy} onClick={scarta}>Scarta</Button>}
       </div>
     </div>
   );
@@ -436,11 +446,13 @@ function ChatChatbot() {
       toast.success(`Richiesta R-${String(r.id).slice(0, 6).toUpperCase()} creata: la trovi in «Schede assistenza» → «Richieste da WhatsApp»`);
     } catch (e) { toastErrore(e); } finally { setCreando(false); }
   }
+  // 14/12/2026 (lotto 3 punto 8): Cmd+Invio premuto due volte mandava due messaggi al cliente → guardia con ref (subito)
+  const inviando = useRef(false);
   async function invia() {
-    if (!sel || !testo.trim()) return;
-    setBusy(true);
+    if (inviando.current || busy || !sel || !testo.trim()) return;
+    inviando.current = true; setBusy(true);
     try { await sendText({ phone: sel, text: testo.trim() }); setTesto(""); const r = await listMessages(sel); setMsgs([...r.messages].sort((a, b) => a.created_at.localeCompare(b.created_at))); }
-    catch (e) { toastErrore(e); } finally { setBusy(false); }
+    catch (e) { toastErrore(e); } finally { setBusy(false); inviando.current = false; }
   }
 
   return (

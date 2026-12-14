@@ -21,6 +21,8 @@ import { fetchAPI } from "@/lib/api";
 import { aggiornaRiepilogo, iscriviRiepilogo } from "@/lib/riepilogo";
 import { CLASSI_PULSANTE_PILA, NellaPila } from "@/components/PilaAvvisi";
 import { toastErrore } from "@/lib/errori";
+import { chiediTesto, conferma as confermaApp } from "@/components/Conferma";
+import { parseDec } from "@/lib/importi";
 import {
   NOME_TIPO, avvisoEccedenza, bonAccetta, bonAccettaFatture, bonAnnullaAccettazione, bonConferma, bonDettaglio, bonElenco, bonIgnora, bonPrecompilato,
   type BonAzione, type BonControllo, type BonPrecompilato, type BonProposta, type BonStato, type Bonifico,
@@ -269,11 +271,15 @@ function Pannello({ onClose }: { onClose: () => void }) {
         if (!confirm(`Creare una FATTURA IN BOZZA di ${eur(p.totale)}?\n\nCliente: ${cliente}\nRiga: «${p.descrizione}»\nGià quietanzata: bonifico del ${quando} (${p.riferimento}).\n\nPoi la completi e la emetti.`)) return;
       } else {
         const nome = tipo === "ordine" ? "ORDINE A CLIENTE" : "PRO FORMA";
-        const d = window.prompt(`${nome} per ${cliente}\nDescrizione della riga:`, p.descrizione);
+        const d = await chiediTesto({ titolo: `${nome} per ${cliente}`, etichetta: "Descrizione della riga", iniziale: p.descrizione, obbligatorio: true, righe: 2 });
         if (d === null) return;
-        const t = window.prompt(`Totale del documento (il bonifico di ${eur(p.totale)} vale come acconto; se il totale è uguale è il saldo):`, String(p.totale).replace(".", ","));
+        const t = await chiediTesto({ titolo: `Totale del ${nome.toLowerCase()}`, testo: `Il bonifico di ${eur(p.totale)} vale come acconto; se il totale è uguale è il saldo.`,
+          etichetta: "Totale €", iniziale: String(p.totale).replace(".", ","), obbligatorio: false, righe: 1 });
         if (t === null) return;
-        totale = Number(t.replace(/\./g, "").replace(",", "."));
+        // 14/12/2026 (lotto 3 punto 5): un solo lettore degli importi (prima «150.50» diventava 15050)
+        const letto = parseDec(t);
+        if (letto === null || Number.isNaN(letto)) { toast.error(`Totale non valido: «${t}» (scrivi ad esempio 1.234,50)`); return; }
+        totale = Math.round(letto * 100) / 100;
         if (!(totale >= Number(p.totale))) { toast.error("Il totale non può essere minore del bonifico"); return; }
         descrizione = d.trim() || p.descrizione;
       }
@@ -520,20 +526,37 @@ function ConfermaBonifico({ id, onFine }: { id: string; onFine: () => void }) {
     window.addEventListener("keydown", esc);
     return () => { window.removeEventListener(APRI, apri); window.removeEventListener("keydown", esc); };
   }, []);
+  const inCorso = useRef(false);   // 14/12/2026: blocco del doppio clic su «Conferma» (prima del return: regole degli hook)
   if (!pre) return null;
   const b = pre.bonifico, p = b.proposta_accettata!, pg = pre.pagamento, doc = pre.documento, cf = pre.confronto;
   const giaPagato = Math.max(0, Math.round((Number(doc.totale) - Number(doc.residuo)) * 100) / 100);
 
   async function conferma(azione: BonAzione) {
     if (!operatore) { chiediOperatore(); return; }
-    if (cf.esito === "eccedenza" && !window.confirm(`${cf.testo}\n\nConfermi l'incasso? L'eccedenza di ${eur(cf.eccedenza)} resta da gestire.`)) return;
+    if (inCorso.current) return;
     // 05/12/2026 (revisione contabile, punto 4): bonifico minore del dovuto → conferma esplicita del pagamento PARZIALE
     // (prima il server rispondeva sempre 409 per scheda e sessione perché «parziale» non veniva mai mandato)
     const parziale = cf.esito === "parziale";
-    if (parziale && !window.confirm(`${cf.testo}\n\nConfermi come pagamento PARZIALE? Resta da incassare ${eur(cf.resta_dopo)}.`)) return;
+    const conSdi = sdi && (azione === "fattura" || azione === "ordine" || p.tipo === "scheda" || (azione === "quietanza" && p.tipo === "bozza"));
+    // 14/12/2026 (lotto 3 punto 9): una conferma sempre, prima di registrare il bonifico (che può emettere e inviare allo SdI):
+    // importo, esito (parziale/eccedenza) e se parte lo SdI. Il ref ferma il doppio clic mentre il dialogo è aperto.
+    inCorso.current = true;
+    try {
+      const etichetta = pre?.azioni.find((a) => a.azione === azione)?.etichetta || azione;
+      const ok = await confermaApp({
+        titolo: parziale ? "Confermare come pagamento PARZIALE?" : cf.esito === "eccedenza" ? "Confermare l'incasso con eccedenza?" : "Confermare il bonifico?",
+        testo: [`Si registra ${eur(pg.importo_da_registrare)} con bonifico del ${giorno(pg.data)}.`, cf.testo,
+          parziale ? `Resta da incassare ${eur(cf.resta_dopo)}.` : cf.esito === "eccedenza" ? `L'eccedenza di ${eur(cf.eccedenza)} resta da gestire.` : "",
+          `Azione: ${etichetta}.`, conSdi ? "Il documento viene emesso e INVIATO ALLO SdI." : ""].filter(Boolean).join("\n"),
+        ok: conSdi ? "Conferma e invia allo SdI" : "Conferma",
+      });
+      if (!ok) return;
+      await registra(azione, parziale, conSdi);
+    } finally { inCorso.current = false; }
+  }
+  async function registra(azione: BonAzione, parziale: boolean, conSdi: boolean) {
     setBusy(azione);
     try {
-      const conSdi = sdi && (azione === "fattura" || azione === "ordine" || p.tipo === "scheda" || (azione === "quietanza" && p.tipo === "bozza"));
       const r = await bonConferma(id, { operatore, azione, emetti: conSdi, crea_fattura: azione === "fattura" ? true : undefined,
         parziale: parziale || undefined });
       salvaCorreggi(null);

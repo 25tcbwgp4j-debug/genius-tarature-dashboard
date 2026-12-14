@@ -21,6 +21,8 @@ import { Incassa, NOMI_MODALITA } from "@/components/Incassa";
 import { GiaPagato } from "@/components/GiaPagato";
 import { apriConfermaBonifico, useBonificoDelDocumento } from "@/components/BonificiAvviso";
 import { toastErrore } from "@/lib/errori";
+import { conferma } from "@/components/Conferma";
+import { parseDec } from "@/lib/importi";
 import {
   fattConfig, fattDettaglio, fattDuplica, fattElimina, fattEmetti, fattEsitoManuale, fattInvia, fattLinkStripe, fattNotaCredito, fattTrasmessaManuale,
   fattPagamento, fattRegolazione, fattUrlPdf, fattUrlRicevutaSdi, fattUrlStampa, fattUrlXml, pagAnnulla, pagIncassaFattura, pagRate, pagTerminiFattura,
@@ -229,7 +231,13 @@ export function Dettaglio({
             {inviabile && !passaDalPagamento && (
               <Button size="sm" disabled={!!busy || !!f.controlli?.length || !operatore || (f.tipo_documento === "TD04" && emessa && !f.nc_regolazione)}
                 title={f.tipo_documento === "TD04" && emessa && !f.nc_regolazione ? "Prima indica come si chiude la nota di credito (rimborso o no)" : undefined}
-                onClick={() => azione("emetti", () => fattEmetti(f.id, operatore), (r) => r.ok ? toast.success(manuale ? `Fattura ${r.numero} pronta: scarica l'XML e trasmettila` : `Fattura ${r.numero} inviata allo SdI`) : toast.error(`Invio non riuscito: ${r.errore}`))}>
+                onClick={async () => {
+                  // 14/12/2026 (lotto 3 punto 9): conferma prima di «Invia/Reinvia allo SdI» (il doppio invio è già fermato dal server)
+                  const cosa = manuale ? (f.stato === "bozza" ? "Emettere la fattura (numero definitivo + XML)?" : "Rifare l'XML della fattura?")
+                    : f.stato === "bozza" ? "Inviare la fattura allo SdI?" : "Reinviare la fattura allo SdI?";
+                  if (!(await conferma({ titolo: cosa, testo: `${f.numero ? `Fattura ${f.numero} · ` : ""}${f.controparte_nome || ""} · totale ${eur(Number(f.totale))}${manuale ? "" : "\nDopo l'invio non si modifica più: si corregge solo con una nota di credito."}`, ok: manuale ? "Emetti" : f.stato === "bozza" ? "Invia allo SdI" : "Reinvia allo SdI" }))) return;
+                  azione("emetti", () => fattEmetti(f.id, operatore), (r) => r.ok ? toast.success(manuale ? `Fattura ${r.numero} pronta: scarica l'XML e trasmettila` : `Fattura ${r.numero} inviata allo SdI`) : toast.error(`Invio non riuscito: ${r.errore}`));
+                }}>
                 {busy === "emetti" ? <Loader2 className="animate-spin" /> : <Send />} {manuale ? (f.stato === "bozza" ? "Emetti (numero + XML)" : "Riemetti XML") : f.stato === "bozza" ? "Invia allo SdI" : "Reinvia allo SdI"}
               </Button>
             )}
@@ -287,7 +295,10 @@ export function Dettaglio({
             {/* 05/12/2026 (punto 8): anche sulla fattura RIFIUTATA dalla PA — non si reinvia, si storna con la nota di credito */}
             {emessa && f.numero && ["inviata", "consegnata", "non_consegnata", "rifiutata"].includes(f.stato) && f.tipo_documento !== "TD04" && (
               <Button size="sm" variant="outline" disabled={!!busy || !operatore}
-                onClick={() => azione("nc", () => fattNotaCredito(f.id, operatore), (r) => { toast.success("Nota di credito preparata"); onOpen(r.id); })}>
+                onClick={async () => {
+                  if (!(await conferma({ titolo: `Preparare la nota di credito della fattura ${f.numero}?`, testo: `${f.controparte_nome || ""} · totale ${eur(Number(f.totale))}\nNasce una bozza di nota di credito: allo SdI va solo quando la invii tu.`, ok: "Prepara la nota di credito" }))) return;
+                  azione("nc", () => fattNotaCredito(f.id, operatore), (r) => { toast.success("Nota di credito preparata"); onOpen(r.id); });
+                }}>
                 <RotateCcw /> Nota di credito
               </Button>
             )}
@@ -586,8 +597,13 @@ function IncassoFattura({ f, operatore, busy, onCambiato, intento, passaDalPagam
   }
   async function salvaRate() {
     if (!rate) return;
+    // 14/12/2026 (lotto 3 punto 5): un solo lettore degli importi; una rata scritta male ferma il salvataggio (prima «1.234,56» partiva NaN)
+    const piene = rate.filter((r) => r.importo.trim());
+    const lette = piene.map((r) => ({ r, imp: parseDec(r.importo) }));
+    const sbagliata = lette.find((x) => x.imp === null || Number.isNaN(x.imp) || x.imp <= 0);
+    if (sbagliata) { toast.error(`Importo della rata non valido: «${sbagliata.r.importo}» (scrivi ad esempio 1.234,56)`); return; }
     try {
-      await pagRate(f.id, rate.filter((r) => r.importo.trim()).map((r) => ({ importo: Number(r.importo.replace(",", ".")), scadenza: r.scadenza || null, modalita: "bonifico" })));
+      await pagRate(f.id, lette.map((x) => ({ importo: Math.round((x.imp as number) * 100) / 100, scadenza: x.r.scadenza || null, modalita: "bonifico" })));
       toast.success("Piano rate salvato: va nell'XML (DatiPagamento)"); setRate(null); onCambiato();
     } catch (e) { toastErrore(e); }
   }
@@ -666,7 +682,7 @@ function IncassoFattura({ f, operatore, busy, onCambiato, intento, passaDalPagam
               <div className="text-xs text-muted-foreground">Piano rate di quanto resta ({eur(residuo)}): va nell&apos;XML come più scadenze. Vuoto = una scadenza sola.</div>
               {rate.map((r, i) => (
                 <div key={i} className="flex gap-2">
-                  <input className="h-9 w-28 rounded-md border border-input bg-background px-2 text-right" inputMode="decimal" placeholder="importo" value={r.importo}
+                  <input className={`h-9 w-28 rounded-md border bg-background px-2 text-right ${r.importo.trim() && !(Number(parseDec(r.importo)) > 0) ? "border-2 border-red-500" : "border-input"}`} aria-invalid={(r.importo.trim() && !(Number(parseDec(r.importo)) > 0)) || undefined} inputMode="decimal" placeholder="importo" value={r.importo}
                     onChange={(e) => setRate(rate.map((x, j) => (j === i ? { ...x, importo: e.target.value } : x)))} />
                   <input type="date" className="h-9 rounded-md border border-input bg-background px-2" value={r.scadenza}
                     onChange={(e) => setRate(rate.map((x, j) => (j === i ? { ...x, scadenza: e.target.value } : x)))} />
@@ -675,7 +691,7 @@ function IncassoFattura({ f, operatore, busy, onCambiato, intento, passaDalPagam
               ))}
               <div className="flex gap-2">
                 <Button size="sm" variant="outline" onClick={() => setRate([...rate, { importo: "", scadenza: "" }])}>+ Rata</Button>
-                <Button size="sm" onClick={salvaRate}>Salva rate</Button>
+                <Button size="sm" disabled={rate.some((r) => r.importo.trim() && !(Number(parseDec(r.importo)) > 0))} onClick={salvaRate}>Salva rate</Button>
                 <Button size="sm" variant="ghost" onClick={() => setRate(null)}>Chiudi</Button>
               </div>
             </div>
@@ -852,8 +868,11 @@ function IncassoManuale({ f, residuo, operatore, busy, onCambiato }: {
   const [salva, setSalva] = useState(false);
   const idem = useChiaveIncasso();   // 15/11/2026 (piano 5.5)
   async function registra() {
-    const imp = Number(importo.replace(/\./g, "").replace(",", "."));
-    if (!(imp > 0)) { toast.error("Importo non valido"); return; }
+    if (salva) return;
+    // 14/12/2026 (lotto 3 punto 5): prima «150.50» diventava 15050 (si toglievano tutti i punti)
+    const letto = parseDec(importo);
+    if (letto === null || Number.isNaN(letto) || !(letto > 0)) { toast.error(`Importo non valido: «${importo}» (scrivi ad esempio 150,50)`); return; }
+    const imp = Math.round(letto * 100) / 100;
     if (!operatore) { chiediOperatore(); return; }
     setSalva(true);
     try {
@@ -865,18 +884,21 @@ function IncassoManuale({ f, residuo, operatore, busy, onCambiato }: {
   }
   const lab = "text-xs text-muted-foreground";
   const campo = "mt-0.5 h-9 w-full rounded-md border border-input bg-background px-2 text-sm";
+  const lettoOra = parseDec(importo);
+  const importoKo = lettoOra === null || Number.isNaN(lettoOra) || !(lettoOra > 0);
   return (
     <div className="space-y-2 rounded-md border p-2">
       <div className="text-xs text-muted-foreground">Registra l&apos;incasso ({f.societa === "gingy" ? "conto Banco BPM Gingy, SumUp Gingy, Stripe, Booking, Airbnb…" : "bonifico sul conto Banco BPM"})</div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <label className={lab}>Importo<input className={`${campo} text-right`} inputMode="decimal" value={importo} onChange={(e) => setImporto(e.target.value)} /></label>
+        <label className={lab}>Importo<input className={`${campo} text-right ${importoKo ? "border-2 border-red-500" : ""}`} aria-invalid={importoKo || undefined} inputMode="decimal" value={importo} onChange={(e) => setImporto(e.target.value)} />
+          {importoKo && <span className="mt-0.5 block text-[11px] font-medium text-red-600">importo non valido</span>}</label>
         <label className={lab}>Data<input type="date" className={campo} value={data} onChange={(e) => setData(e.target.value)} /></label>
         <label className={lab}>Metodo<select className={campo} value={mod} onChange={(e) => setMod(e.target.value)}>
           {modalita.map((k) => <option key={k} value={k}>{MODALITA_LABEL[k] || k}</option>)}</select></label>
         <label className={lab}>Riferimento{["pos_sumup", "paypal"].includes(mod) ? " (codice transazione)" : ""}
           <input className={campo} value={rif} onChange={(e) => setRif(e.target.value)} placeholder="CRO, n. prenotazione, codice…" /></label>
       </div>
-      <Button size="sm" disabled={!!busy || salva || !operatore} onClick={registra}>
+      <Button size="sm" disabled={!!busy || salva || !operatore || importoKo} onClick={registra}>
         {salva ? <Loader2 className="animate-spin" /> : <Wallet />} Registra incasso
       </Button>
     </div>

@@ -43,6 +43,12 @@ function PaginaGsx() {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [rip, setRip] = useState<GsxRiparazione[] | null>(null);
+  // 14/12/2026 (lotto 3 punto 7): riparazioni non lette ≠ «nessuna riparazione» (rischio di aprirne una doppia)
+  const [errRip, setErrRip] = useState<string | null>(null);
+  const leggiRip = useCallback((s: string) => {
+    setRip(null); setErrRip(null);
+    gsxRiparazioni(s).then((r) => setRip(r.riparazioni)).catch((e) => setErrRip(e instanceof Error ? e.message : String(e)));
+  }, []);
   const [diag, setDiag] = useState<GsxDiagnosi | null>(null);
   const [avvio, setAvvio] = useState<string | null>(null);
   const [statoTest, setStatoTest] = useState<GsxStatoTest | null>(null);
@@ -91,9 +97,9 @@ function PaginaGsx() {
     if (!s) return;
     setBusy(true); setErr(null); setG(null); setRip(null); setDiag(null); setAperta(null); setDifetti(null); setIdon(null); setArts(null); setArt(null);
     try { setG(await gsxDispositivo(s)); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
-    gsxRiparazioni(s).then((r) => setRip(r.riparazioni)).catch(() => setRip([]));
+    leggiRip(s);
     gsxDiagnosi(s).then(setDiag).catch(() => setDiag(null));
-  }, []);
+  }, [leggiRip]);
 
   useEffect(() => { if (ser) carica(ser); }, [ser, carica]);
 
@@ -196,7 +202,10 @@ function PaginaGsx() {
 
           {sez === "riparazioni" && (
             <Card className="overflow-x-auto p-3">
-              {!rip ? <Loader2 className="animate-spin" /> : rip.length === 0 ? <p className="text-sm text-muted-foreground">Nessuna riparazione GSX su questo seriale dall&apos;account Bagnetti.</p> : (
+              {errRip ? <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border border-red-400 bg-red-50 p-2 text-sm text-red-900 dark:bg-red-950/40 dark:text-red-100">
+                <span className="min-w-0 flex-1">Riparazioni GSX NON lette ({errRip}): prima di aprirne una nuova riprova la lettura.</span>
+                <Button size="sm" variant="outline" onClick={() => leggiRip(ser)}>Riprova</Button></div>
+                : !rip ? <Loader2 className="animate-spin" /> : rip.length === 0 ? <p className="text-sm text-muted-foreground">Nessuna riparazione GSX su questo seriale dall&apos;account Bagnetti.</p> : (
                 <table className="w-full text-sm">
                   <thead className="text-left text-muted-foreground"><tr><th className="p-1">Riparazione</th><th>Tipo</th><th>Stato</th><th>Creata</th><th>Chiusa</th><th>PO</th><th>Difetto</th><th>Ricambi</th></tr></thead>
                   <tbody>{rip.map((r) => (

@@ -12,7 +12,7 @@
 // /cassa?riemetti=1 (o dal pulsante Storno): «Annulla tutto e riemetti» (08/10/2026) — lo scontrino sbagliato si annulla e il
 // carrello riparte con gli articoli che restano al cliente; il nuovo scontrino parte SOLO quando l'annullo risulta emesso.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -72,7 +72,19 @@ export default function CassaPage() {
   const [operatore, setOperatore] = useOperatore();
   // 13/12/2026 (esame integrale, lotto 1 punto 4): prima «Riprova» rimetteva in coda senza chiedere nulla e, se il
   // registratore aveva già stampato, usciva un secondo scontrino. Ora operatore + conferma, registrati dal gestionale.
+  // 14/12/2026 (lotto 3 punto 8): «Riprova», «È uscito» e «Annulla» dell'elenco scontrini, una azione alla volta
+  // (prima un doppio clic rimetteva in coda due volte). Il ref si accende subito; `inLista` spegne i pulsanti.
+  const [inLista, setInLista] = useState("");
+  const listaInCorso = useRef(false);
+  async function azioneLista(id: string, fn: () => Promise<void>) {
+    if (listaInCorso.current) return;
+    listaInCorso.current = true; setInLista(id);
+    try { await fn(); } finally { listaInCorso.current = false; setInLista(""); }
+  }
   async function riprovaScontrino(s: Scontrino, esito: "stampato" | "non_stampato") {
+    return azioneLista(s.id, () => riprovaScontrinoOra(s, esito));
+  }
+  async function riprovaScontrinoOra(s: Scontrino, esito: "stampato" | "non_stampato") {
     if (!operatore) { toast.error("Scegli prima l'operatore (CHR · VALE · DUMY · MARTINA · ALTRO)"); return; }
     let numero_rt: string | undefined;
     if (esito === "non_stampato") {
@@ -235,8 +247,12 @@ export default function CassaPage() {
     }).catch((e: Error) => toast.error("Sessione non caricata: " + e.message));
   }, []);
 
+  // 14/12/2026 (lotto 3 punto 7): se l'elenco non si legge si dice «non caricato» (prima compariva «Nessuno scontrino oggi»
+  // e si rischiava di ribattere uno scontrino già emesso)
+  const [erroreLista, setErroreLista] = useState("");
   const ricarica = useCallback(() => {
-    cassaScontrini(giornoLista, filtroAtt).then(setOggi).catch(() => undefined);
+    cassaScontrini(giornoLista, filtroAtt).then((r) => { setOggi(r); setErroreLista(""); })
+      .catch((e: Error) => setErroreLista(e?.message || "errore di rete"));
     // gli scontrini finiscono nella cassa del giorno: se è già chiusa lo dico subito
     cassaGiornata(oggiRoma()).then((r) => setCassaChiusa(r.giornata.stato === "chiusa")).catch(() => undefined);
   }, [giornoLista, filtroAtt]);
@@ -568,9 +584,9 @@ export default function CassaPage() {
                     {doc === "recupero_credito" ? "RECUPERO CREDITO · " : ""}{STATO[s.stato] || s.stato} · {s.pagamenti.map((p) => `${MOD[p.modalita] || p.modalita}${s.pagamenti.length > 1 ? ` ${eur(p.importo)}` : ""}`).join(" + ")}{s.errore ? ` · ${s.errore}` : ""}</span>
                   <span className="flex gap-1">
                     {/* 13/12/2026 (esame integrale, lotto 1 punto 4): «Riprova» con operatore e conferma di chi guarda il registratore */}
-                    {["errore", "simulato", "da_verificare"].includes(s.stato) && <Button size="xs" variant="ghost" onClick={() => riprovaScontrino(s, "non_stampato")}><RotateCcw /> {s.stato === "da_verificare" ? "Non è uscito: riprova" : "Riprova"}</Button>}
-                    {s.stato === "da_verificare" && <Button size="xs" variant="ghost" onClick={() => riprovaScontrino(s, "stampato")}>È uscito</Button>}
-                    {["da_stampare", "errore", "simulato"].includes(s.stato) && <Button size="xs" variant="ghost" onClick={() => { if (confirm("Annullare lo scontrino e rimettere in giacenza gli articoli?")) cassaAnnulla(s.id).then(ricarica).catch(toastErrore); }}>Annulla</Button>}
+                    {["errore", "simulato", "da_verificare"].includes(s.stato) && <Button size="xs" variant="ghost" disabled={!!inLista} onClick={() => riprovaScontrino(s, "non_stampato")}><RotateCcw /> {s.stato === "da_verificare" ? "Non è uscito: riprova" : "Riprova"}</Button>}
+                    {s.stato === "da_verificare" && <Button size="xs" variant="ghost" disabled={!!inLista} onClick={() => riprovaScontrino(s, "stampato")}>È uscito</Button>}
+                    {["da_stampare", "errore", "simulato"].includes(s.stato) && <Button size="xs" variant="ghost" disabled={!!inLista} onClick={() => azioneLista(s.id, async () => { if (!(await conferma({ titolo: "Annullare lo scontrino?", testo: `Lo scontrino di ${eur(Number(s.totale))} si toglie dalla coda e gli articoli tornano in giacenza.`, ok: "Annulla lo scontrino", pericolo: true }))) return; try { await cassaAnnulla(s.id); ricarica(); } catch (e) { toastErrore(e); } })}>{inLista === s.id && <Loader2 className="animate-spin" />}Annulla</Button>}
                     {doc === "vendita" && ["emesso", "in_stampa"].includes(s.stato) && <SpedisciDocumento link={{ scontrino_id: s.id }} soloPulsante />}
                     {stornabile && <Button size="xs" variant="ghost" className="text-red-600" title={s.giornata_aperta ? "Scontrino di oggi: annulla e riemetti (il reso si fa dopo la chiusura)" : "Reso (anche parziale) o annullo di uno scontrino già emesso"}
                       onClick={() => setStorno(s)}><Undo2 /> Storno</Button>}
@@ -588,7 +604,10 @@ export default function CassaPage() {
               </div>
               );
             })}
-            {!oggi?.scontrini.length && <div className="py-4 text-center text-sm text-muted-foreground">Nessuno scontrino {giornoLista === oggiRoma() ? "oggi" : "in questo giorno"}</div>}
+            {erroreLista && <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border border-red-400 bg-red-50 p-2 text-sm text-red-900 dark:bg-red-950/40 dark:text-red-100">
+              <span className="min-w-0 flex-1">Elenco scontrini NON caricato ({erroreLista}): prima di ribattere uno scontrino ricarica l&apos;elenco.</span>
+              <Button size="xs" variant="outline" onClick={ricarica}><RotateCcw /> Riprova</Button></div>}
+            {!erroreLista && !oggi?.scontrini.length && <div className="py-4 text-center text-sm text-muted-foreground">Nessuno scontrino {giornoLista === oggiRoma() ? "oggi" : "in questo giorno"}</div>}
           </div>
         </Card>
       </div>
