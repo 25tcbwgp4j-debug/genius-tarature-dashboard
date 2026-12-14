@@ -6,26 +6,10 @@
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 
-/** «12,50» · «12.50» · «1.234,50» · «1 234,5» → numero; stringa vuota → null; testo non valido → NaN. */
-export function parseDec(s: string | number | null | undefined): number | null {
-  if (s === null || s === undefined) return null;
-  let t = String(s).trim().replace(/\s/g, "").replace(/€/g, "");
-  if (t === "") return null;
-  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");          // virgola decimale, punti = migliaia
-  else if ((t.match(/\./g) || []).length > 1) t = t.replace(/\./g, "");    // «1.234.567» = migliaia
-  if (!/^-?\d*\.?\d*$/.test(t) || t === "-" || t === ".") return NaN;
-  return Number(t);
-}
-
-/** Numero valido o 0 (per i totali). */
-export const dec0 = (s: string | number | null | undefined) => {
-  const v = parseDec(s);
-  return v === null || Number.isNaN(v) ? 0 : v;
-};
-
-/** Numero → testo con la virgola. */
-export const fmtDec = (v: number | null | undefined, vuotoSeZero = false) =>
-  v === null || v === undefined || Number.isNaN(v) || (vuotoSeZero && v === 0) ? "" : String(v).replace(".", ",");
+// 14/12/2026 (lotto 3 punto 5): il lettore degli importi vive in lib/importi.ts (unico per tutte le pagine);
+// qui si ripubblica per chi lo importava da DecInput.
+import { parseDec, fmtDec } from "@/lib/importi";
+export { parseDec, dec0, fmtDec } from "@/lib/importi";
 
 export function DecInput({ value, onValue, vuotoSeZero = false, ...props }: {
   value: number | null | undefined; onValue: (v: number | null) => void; vuotoSeZero?: boolean;
