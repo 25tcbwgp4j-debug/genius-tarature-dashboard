@@ -6,6 +6,7 @@
 // trova in carico, scarico e cassa). Agente di stampa spento → si apre il PDF da stampare a mano (come per le tarature).
 
 import { useState } from "react";
+import { dec0 } from "@/lib/importi";   // 14/12/2026 (lotto 3 punto 5): lettore unico; tetto 500 copie
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,7 +26,7 @@ export function StampaEtichette({ voci, titolo, onClose, onStampato }: {
   const [copie, setCopie] = useState<Record<string, string>>(() =>
     Object.fromEntries(voci.map((v) => [v.p.id, String(Math.max(1, Math.round(v.copie || 1)))])));
   const [busy, setBusy] = useState<"" | "stampa" | "anteprima">("");
-  const n = (id: string) => Math.max(0, Math.round(Number((copie[id] || "0").replace(",", "."))) || 0);
+  const n = (id: string) => Math.min(500, Math.max(0, Math.round(dec0(copie[id]))));
   const totale = voci.reduce((s, v) => s + n(v.p.id), 0);
   const senzaCodice = voci.filter((v) => !v.p.barcode).length;
 

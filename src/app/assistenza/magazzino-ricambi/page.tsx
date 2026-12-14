@@ -21,7 +21,9 @@ import { Card } from "@/components/ui/card";
 import { fetchAPI } from "@/lib/api";
 import { StampaEtichetteRicambi } from "./StampaEtichetteRicambi";
 import { euro } from "@/lib/formato";
-import { chiediTesto } from "@/components/Conferma";   // 13/11/2026: «1.868,84 €» (formato unico)
+import { chiediTesto, conferma as confermaApp } from "@/components/Conferma";
+import { parseDec } from "@/lib/importi";
+import { leggiQuantitaCarico, TETTO_CARICO } from "@/lib/quantitaCarico";
 
 type Tipo = "ricambio" | "display" | "scheda_logica" | "top_case" | "garanzia" | "rotto";
 interface Riga {
@@ -137,11 +139,21 @@ function Conta({ r, onFatto, onChiudi }: { r: Riga; onFatto: () => void; onChiud
   const [nuovi, setNuovi] = useState(String(r.qta_nuovo));
   const [usati, setUsati] = useState(String(r.qta_usato));
   const [salvo, setSalvo] = useState(false);
+  // 14/12/2026 (lotto 3 punto 3): due Invii di fila arrivano prima che «salvo» si aggiorni → guardia sincrona
+  const inCorso = useRef(false);
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => { ref.current?.select(); }, []);
   const conferma = async () => {
-    const n = Number(nuovi), u = Number(usati);
-    if (![n, u].every((x) => Number.isInteger(x) && x >= 0)) { toast.error("Scrivi numeri interi"); return; }
+    if (salvo || inCorso.current) return;
+    inCorso.current = true;
+    try { await confermaUnaVolta(); } finally { inCorso.current = false; }
+  };
+  const confermaUnaVolta = async () => {
+    const qn = leggiQuantitaCarico(nuovi, true), qu = leggiQuantitaCarico(usati, true);
+    if (!qn.ok || !qu.ok) { toast.error(!qn.ok ? qn.errore : (qu as { errore: string }).errore); return; }
+    const n = qn.n, u = qu.n;
+    if ((qn.daConfermare || qu.daConfermare) && !(await confermaApp({ titolo: "Quantità alta: confermi la conta?", pericolo: true, ok: "Sì, confermo",
+      testo: `Hai contato ${n} nuovi e ${u} usati (più di ${TETTO_CARICO}). Se è sbagliato premi «Indietro» e correggi.` }))) return;
     setSalvo(true);
     try {
       mostraAvvisiScorta(await fetchAPI(`/api/ricambi-apple/${r.id}/movimento`, { method: "POST", body: JSON.stringify({ tipo: "inventario", campo: "nuovo", quantita: n, nota: "conta in magazzino" }) }));
@@ -183,9 +195,19 @@ function Movimenta({ r, tipo, onFatto, onChiudi }: { r: Riga; tipo: "carico" | "
   const [nota, setNota] = useState("");
   const [pos, setPos] = useState({ posizione: r.posizione || "", scaffale: r.scaffale || "", confezione: r.confezione || "" });
   const [salvo, setSalvo] = useState(false);
+  // 14/12/2026 (lotto 3 punto 3): due Invii = doppio carico → guardia sincrona, niente codici a barre, tetto con conferma
+  const inCorso = useRef(false);
   const invia = async () => {
-    const n = Number(q);
-    if (!Number.isInteger(n) || n <= 0) { toast.error("Quantità non valida"); return; }
+    if (salvo || inCorso.current) return;
+    inCorso.current = true;
+    try { await inviaUnaVolta(); } finally { inCorso.current = false; }
+  };
+  const inviaUnaVolta = async () => {
+    const lq = leggiQuantitaCarico(q);
+    if (!lq.ok) { toast.error(lq.errore); return; }
+    const n = lq.n;
+    if (lq.daConfermare && !(await confermaApp({ titolo: `${tipo === "carico" ? "Aggiungere" : "Togliere"} ${n} pezzi?`, pericolo: true, ok: "Sì, procedi",
+      testo: `${r.descrizione}: ${n} pezzi (più di ${TETTO_CARICO}). Se la quantità è sbagliata premi «Indietro» e correggila.` }))) return;
     setSalvo(true);
     try {
       if (tipo === "carico" && (pos.posizione !== (r.posizione || "") || pos.scaffale !== (r.scaffale || "") || pos.confezione !== (r.confezione || ""))) {
@@ -239,12 +261,17 @@ function Scheda({ r, tipo, titolare, stati, onFatto, onChiudi }: {
   const [salvo, setSalvo] = useState(false);
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setV({ ...v, [k]: e.target.value });
   const salva = async () => {
+    if (salvo) return;
     setSalvo(true);
     try {
       const corpo: Record<string, unknown> = { ...v, tipo: r?.tipo || tipo };
       if (!nuovo) { delete corpo.gsx_descrizione; delete corpo.gsx_sostituito_da; delete corpo.gsx_costo; delete corpo.gsx_sostituzione; }
       if (!titolare) delete corpo.costo;
-      else corpo.costo = v.costo === "" ? null : Number(v.costo.replace(",", "."));
+      else {
+        const c = parseDec(v.costo);
+        if (c !== null && (Number.isNaN(c) || c < 0)) { toast.error("Costo non valido (es. 12,50)"); return; }
+        corpo.costo = c;
+      }
       if (nuovo) await fetchAPI("/api/ricambi-apple", { method: "POST", body: JSON.stringify(corpo) });
       else {
         delete corpo.qta_nuovo; delete corpo.qta_usato;   // le quantità solo con i movimenti

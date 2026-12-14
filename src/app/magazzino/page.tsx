@@ -18,7 +18,9 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Boxes, ChevronDown, ChevronRight, Down
   Copy, Plus, Printer, Save, Search, Tag, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { ScannerInput } from "@/components/ScannerInput";
-import { dec0 } from "@/components/DecInput";
+import { dec0, parseDec } from "@/lib/importi";
+import { conferma } from "@/components/Conferma";
+import { leggiQuantitaCarico, TETTO_CARICO } from "@/lib/quantitaCarico";
 import { toastErrore } from "@/lib/errori";
 import { usePermessi } from "@/components/permessi";
 import { type ApiError, magCaricoSeriali, magStatoSeriali, magCrea, magElimina, magModifica, magMovimento, magPerCodice, magProdotto, type Prodotto,
@@ -59,7 +61,7 @@ function CampoScorta({ p, onSalvato }: { p: Prodotto; onSalvato: (r: Prodotto) =
   const [busy, setBusy] = useState(false);
   // il campo si riallinea al valore salvato con la key (id + soglia) data da chi lo usa
   const salva = async () => {
-    const n = Number(v.replace(",", ".") || 0);
+    const n = dec0(v);
     if (String(n) === iniziale) { setV(iniziale); return; }
     if (!Number.isFinite(n) || n < 0) { toast.error("Scorta minima non valida"); setV(iniziale); return; }
     setBusy(true);
@@ -174,7 +176,10 @@ function Magazzino() {
   // quantità, si sparano i seriali di TUTTI i pezzi che entrano; e, se in giacenza ci sono pezzi ancora senza seriale,
   // anche i loro (obbligatori anche questi, Christian 20/10). Il cursore passa da solo al seriale successivo, poi a «Carica».
   const [daCaricare, setDaCaricare] = useState<{ p: Prodotto; qta: string; costo?: string; conSeriale?: boolean; senza?: number; nuovi: string[]; vecchi: string[] } | null>(null);
-  const qtaCarico = daCaricare ? Math.max(0, Math.round(Number(daCaricare.qta.replace(",", ".")) || 0)) : 0;
+  // 14/12/2026 (lotto 3 punto 3): i campi dei seriali si disegnano solo per una quantità sensata (un codice a barre nel
+  // campo quantità ne avrebbe disegnati milioni)
+  const qtaLetta = daCaricare ? leggiQuantitaCarico(daCaricare.qta, true) : null;
+  const qtaCarico = qtaLetta?.ok && qtaLetta.n <= 500 ? qtaLetta.n : 0;
   const serialiPieni = (v: string[], n: number) => v.slice(0, n).filter((x) => x?.trim()).length;
   /** cursore sul primo seriale vuoto (prima i pezzi nuovi, poi quelli in giacenza); finiti → pulsante «Carica» */
   function prossimoSeriale() {
@@ -185,6 +190,8 @@ function Magazzino() {
     }, 50);
   }
   const [caricando, setCaricando] = useState(false);
+  // 14/12/2026 (lotto 3 punto 3): due Invii di fila (scanner) arrivano prima che «caricando» si aggiorni: guardia sincrona
+  const caricoInCorso = useRef(false);
   const caricoScanner = useCallback(async (codice: string) => {
     let p: Prodotto;
     try {
@@ -200,10 +207,19 @@ function Magazzino() {
       ? { ...d, conSeriale: st.serializzabile, senza: st.senza_seriale } : d))).catch(() => undefined);
   }, [caricoQta, attSelettore]);
   async function confermaCarico(conEtichette = false) {
-    if (!daCaricare || caricando) return;
-    const n = Number(daCaricare.qta.replace(",", "."));
+    if (!daCaricare || caricando || caricoInCorso.current) return;
+    caricoInCorso.current = true;
+    try { await confermaCaricoUnaVolta(conEtichette); } finally { caricoInCorso.current = false; }
+  }
+  async function confermaCaricoUnaVolta(conEtichette: boolean) {
+    if (!daCaricare) return;
     const vecchi = daCaricare.conSeriale ? daCaricare.vecchi.slice(0, daCaricare.senza || 0).map((x) => x?.trim()).filter(Boolean) : [];
-    if (!Number.isFinite(n) || n < 0 || (n === 0 && !vecchi.length)) { toast.error("Scrivi quanti pezzi carichi (più di 0)"); return; }
+    // 14/12/2026 (lotto 3 punto 3): niente codici a barre nella quantità; oltre il tetto si chiede conferma
+    const q = leggiQuantitaCarico(daCaricare.qta, vecchi.length > 0);
+    if (!q.ok) { toast.error(q.errore); return; }
+    const n = q.n;
+    if (q.daConfermare && !(await conferma({ titolo: `Caricare ${n} pezzi?`, pericolo: true, ok: `Sì, carica ${n} pezzi`,
+      testo: `${daCaricare.p.descrizione}: stai caricando ${n} pezzi (più di ${TETTO_CARICO}). Se la quantità è sbagliata premi «Indietro» e correggila.` }))) return;
     if (daCaricare.conSeriale && serialiPieni(daCaricare.nuovi, n) < n) {
       toast.error(`Spara il seriale di tutti i ${n} pezzi (${serialiPieni(daCaricare.nuovi, n)}/${n}) — o togli la spunta «con seriale»`);
       prossimoSeriale(); return;
@@ -214,7 +230,7 @@ function Magazzino() {
       prossimoSeriale(); return;
     }
     // 13/12/2026 (esame integrale, lotto 1 punto 12, D8): costo d'acquisto FACOLTATIVO, resta sul movimento di carico
-    const costo = daCaricare.costo?.trim() ? Number(daCaricare.costo.replace(",", ".")) : undefined;
+    const costo = daCaricare.costo?.trim() ? parseDec(daCaricare.costo) ?? undefined : undefined;
     if (costo !== undefined && (!Number.isFinite(costo) || costo < 0)) { toast.error("Costo d'acquisto non valido (es. 12,50) — oppure lascialo vuoto"); return; }
     setCaricando(true);
     try {
@@ -506,7 +522,8 @@ function Magazzino() {
                   </div>
                 </div>
               )}
-              {Number(daCaricare.qta.replace(",", ".")) > 0 && <div className="text-xs text-muted-foreground">Dopo il carico: {Number(daCaricare.p.giacenza || 0) + Number(daCaricare.qta.replace(",", "."))}</div>}
+              {qtaLetta && !qtaLetta.ok && daCaricare.qta.trim() !== "" && <div role="alert" className="text-xs font-medium text-red-700 dark:text-red-300">{qtaLetta.errore}</div>}
+              {qtaLetta?.ok && qtaLetta.n > 0 && <div className={`text-xs ${qtaLetta.daConfermare ? "font-medium text-amber-800 dark:text-amber-200" : "text-muted-foreground"}`}>Dopo il carico: {Number(daCaricare.p.giacenza || 0) + qtaLetta.n}{qtaLetta.daConfermare ? ` · più di ${TETTO_CARICO} pezzi: ti chiedo conferma` : ""}</div>}
               <div className="flex flex-wrap justify-end gap-2">
                 <Button variant="outline" className="h-11" disabled={caricando} onClick={() => setDaCaricare(null)}>Annulla (non carico)</Button>
                 <Button variant="outline" className="h-11" disabled={caricando} title="Carica e poi stampa un'etichetta per ogni pezzo (quantità modificabile)"
@@ -514,7 +531,7 @@ function Magazzino() {
                 <Button id="conferma-carico" className="h-11" disabled={caricando} onClick={() => confermaCarico()}>{caricando ? <Loader2 className="size-4 animate-spin" /> : <PackagePlus className="size-4" />} Carica</Button>
               </div>
               <button type="button" className="text-xs text-muted-foreground underline" disabled={caricando}
-                onClick={() => { const p = daCaricare.p; setDaCaricare(null); stampaEtichetta(p, Math.max(1, Math.round(Number(daCaricare.qta.replace(",", ".")) || 1))); }}>
+                onClick={() => { const p = daCaricare.p; setDaCaricare(null); stampaEtichetta(p, qtaLetta?.ok && qtaLetta.n > 0 ? Math.min(qtaLetta.n, 500) : 1); }}>
                 Solo etichette, senza caricare</button>
             </Card>
           </div>
@@ -676,10 +693,14 @@ function Scheda({ p, nuovo, setNuovo, onClose, onSalvaNuovo, onCambiato, campo, 
   async function movimento() {
     if (!p || busy) return;
     if (!mov.quantita && mov.tipo !== "inventario") { toast.error("Scrivi la quantità"); return; }
+    // 14/12/2026 (lotto 3 punto 3): stesso tetto del carico con lo scanner
+    if (!Number.isFinite(mov.quantita) || String(Math.trunc(Math.abs(mov.quantita))).length >= 7) { toast.error("Quantità non valida: sembra un codice a barre"); return; }
+    if (Math.abs(mov.quantita) > TETTO_CARICO && mov.tipo !== "inventario" && !(await conferma({ titolo: `Movimento di ${mov.quantita} pezzi?`, pericolo: true,
+      ok: "Sì, registra", testo: `Stai registrando un ${mov.tipo} di ${mov.quantita} pezzi (più di ${TETTO_CARICO}). Se la quantità è sbagliata premi «Indietro».` }))) return;
     setBusy("mov");
     try {
       // 13/12/2026 (lotto 1 punto 12, D8): costo d'acquisto facoltativo, solo sul carico (resta sul movimento)
-      const costo = mov.tipo === "carico" && mov.costo.trim() ? Number(mov.costo.replace(",", ".")) : undefined;
+      const costo = mov.tipo === "carico" && mov.costo.trim() ? parseDec(mov.costo) ?? undefined : undefined;
       if (costo !== undefined && (!Number.isFinite(costo) || costo < 0)) { toast.error("Costo d'acquisto non valido (es. 12,50)"); return; }
       const r = await magMovimento(p.id, { tipo: mov.tipo, quantita: mov.quantita, causale: mov.causale, ...(costo !== undefined ? { costo } : {}) });
       toast.success(`Giacenza: ${r.giacenza}`);

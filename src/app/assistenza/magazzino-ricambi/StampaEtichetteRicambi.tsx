@@ -8,6 +8,7 @@
 // Agente di stampa spento → si apre il PDF da stampare a mano (come per le altre etichette).
 
 import { useState } from "react";
+import { dec0 } from "@/lib/importi";   // 14/12/2026 (lotto 3 punto 5): lettore unico; tetto 500 copie
 import { Eye, Loader2, Printer, X } from "lucide-react";
 import { toast } from "sonner";
 import { fetchAPI, magUrlEtichettePdf } from "@/lib/api";
@@ -38,7 +39,7 @@ export function StampaEtichetteRicambi({ righe, titolo, onClose, massa }: {
   const [copie, setCopie] = useState<Record<number, string>>(() => Object.fromEntries(righe.map((r) => [r.id, String(giacenza(r))])));
   const [formato, setFormato] = useState<Formato>("50x22");
   const [busy, setBusy] = useState<"" | "stampa" | "anteprima">("");
-  const n = (id: number) => Math.max(0, Math.round(Number((copie[id] || "0").replace(",", "."))) || 0);
+  const n = (id: number) => Math.min(500, Math.max(0, Math.round(dec0(copie[id]))));
   const totale = righe.reduce((s, r) => s + n(r.id), 0);
   const soloPdf = formato === "62x29";
   // 30/10/2026 (Christian: «se per sbaglio uno preme il pulsante succede il disastro»): seconda conferma scrivendo il numero

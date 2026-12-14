@@ -17,7 +17,8 @@ import { ArrowLeft, ClipboardCheck, FileUp, Loader2, PackagePlus, Printer, Trash
 import { toast } from "sonner";
 import { ScannerInput } from "@/components/ScannerInput";
 import { magCaricoLotto, magImportTesto, magRiconosci, type Riconoscimento } from "@/lib/api";
-import { dec0, parseDec } from "@/components/DecInput";
+import { dec0, parseDec } from "@/lib/importi";
+import { usePermessi } from "@/components/permessi";
 import { toastErrore } from "@/lib/errori";
 import { StampaEtichette, type VoceEtichetta } from "../StampaEtichette";
 import { CampoSeriale } from "@/components/CampoSeriale";
@@ -44,6 +45,9 @@ function daRiconoscimento(r: Riconoscimento, q: number): Riga {
 }
 
 export default function CaricoMagazzinoPage() {
+  // 14/12/2026 (lotto 3 punto 10): come /magazzino, il carico solo a chi ha «magazzino_modifica» (il backend fa lo stesso)
+  const { permessi, caricato } = usePermessi();
+  const puoModificare = !!permessi?.puo.magazzino_modifica;
   const [modo, setModo] = useState<"carico" | "inventario">("carico");
   const [righe, setRighe] = useState<Riga[]>([]);
   const [qScan, setQScan] = useState(1);
@@ -175,6 +179,17 @@ export default function CaricoMagazzinoPage() {
   }
 
   const pezzi = righe.reduce((s, r) => s + r.quantita, 0);
+  if (!caricato) return <div className="flex items-center gap-2 p-6 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Controllo i permessi…</div>;
+  if (!puoModificare) {
+    return (
+      <div className="space-y-3 p-2">
+        <Link href="/magazzino"><Button size="sm" variant="outline"><ArrowLeft className="size-4" /> Magazzino</Button></Link>
+        <div className="rounded-md border border-sky-300 bg-sky-50 px-3 py-2 text-sm text-sky-900 dark:bg-sky-950/30 dark:text-sky-200">
+          Consultazione: il carico e l&apos;inventario del magazzino non sono abilitati per questo utente.
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="space-y-4 p-1 md:p-2">
       <div className="flex flex-wrap items-center gap-2">
