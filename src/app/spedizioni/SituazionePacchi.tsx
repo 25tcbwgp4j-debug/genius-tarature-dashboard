@@ -1,6 +1,6 @@
 "use client";
 
-// 05/11/2026 (Christian): i ritiri non si stampano più. Qui la situazione di tutti i pacchi, letta in automatico da UPS e DHL:
+// 05/11/2026 (Christian): i ritiri non si stampano più. Qui la situazione di tutti i pacchi, letta in automatico da UPS, DHL e GLS (GLS dal 15/12/2026):
 // arrivati da accettare, in arrivo da noi, in uscita ai clienti, con in evidenza quelli fermi o in ritardo.
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -86,7 +86,7 @@ export function SituazionePacchi({ versione }: { versione: number }) {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h2 className="text-lg font-semibold">Situazione pacchi</h2>
         {fermi > 0 && <span className="inline-flex items-center gap-1 rounded bg-red-100 px-2 py-0.5 text-sm font-medium text-red-800"><AlertTriangle className="w-4 h-4" />{fermi} da guardare</span>}
-        <span className="text-xs text-muted-foreground">{dati.aggiornato_at ? `Letto da UPS e DHL il ${quando(dati.aggiornato_at)}` : "Non ancora letto da UPS e DHL"}</span>
+        <span className="text-xs text-muted-foreground">{dati.aggiornato_at ? `Letto da UPS, DHL e GLS il ${quando(dati.aggiornato_at)}` : "Non ancora letto da UPS, DHL e GLS"}</span>
         <Button size="sm" variant="outline" className="ml-auto" disabled={busy} onClick={aggiorna}>
           {busy ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <RefreshCw className="w-4 h-4 mr-1" />}Aggiorna ora
         </Button>
