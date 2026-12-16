@@ -6,9 +6,9 @@
 // serve più tempo · da disabilitare «Trova il mio dispositivo» · finita) → Pronto.
 import { daAprireGsx } from "./GsxUfficiale";
 import { useState } from "react";
-import { CheckCircle2, ClipboardCheck, Loader2, UserCog, Wrench } from "lucide-react";
+import { Ban, CheckCircle2, ClipboardCheck, Loader2, UserCog, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { dataOra, eur, nomeTecnico, STATI_RIPARAZIONE, type Scheda } from "@/lib/assistenza";
+import { dataOra, eur, nomeTecnico, nonRiparabileVerifica, STATI_RIPARAZIONE, type Scheda } from "@/lib/assistenza";
 import { num } from "@/lib/assistenza-preventivo";
 import { cn } from "@/lib/utils";
 import { Campo, Modale, Pill, Sezione, area, campo } from "./ui";
@@ -68,6 +68,61 @@ export function DialogoChiudiVerifica({ s, tecnici, onClose, onChiudi }: {
           <textarea className={area} rows={5} autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="es. Assorbimento 0,1 A, nessun boot. Corto sulla linea PP3V3…" />
         </Campo>
         <p className="text-xs text-muted-foreground">Chiusa la verifica, la scheda passa in «Da preventivare» nel cruscotto.</p>
+      </div>
+    </Modale>
+  );
+}
+
+/** 16/12/2026 (Christian, 63739): NON RIPARABILE ALLA VERIFICA. Il tecnico in verifica scrive perché non si ripara e se l'ha
+ *  smontato (allora sceglie chi lo richiude). Al cliente non parte nulla: dopo si manda il PRONTO NEGATIVO (€ 0). */
+export function DialogoNonRiparabile({ s, tecnici, onClose, onConferma }: {
+  s: Scheda; tecnici: Tecnico[]; onClose: () => void;
+  onConferma: (b: { motivo: string; smontato: boolean; tecnico?: string; nota_cliente?: string; messaggio?: string }) => Promise<boolean>;
+}) {
+  const [motivo, setMotivo] = useState(s.preventivo?.diagnosi || "");
+  const [smontato, setSmontato] = useState<boolean | null>(null);
+  const [tecnico, setTecnico] = useState(s.tecnico_verifica || "");
+  const [nota, setNota] = useState(s.nota_cliente_esito || "");
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const attivi = tecnici.filter((t) => t.attivo !== false && !t.esterno);
+  const pronto = motivo.trim().length >= 5 && smontato !== null && (!smontato || !!tecnico);
+  return (
+    <Modale bloccato={busy} titolo={`Non riparabile alla verifica — scheda ${s.sigla}`} onClose={onClose}
+      piedi={<Button variant="destructive" disabled={busy || !pronto} data-testid="conferma-non-riparabile" onClick={async () => {
+        setBusy(true);
+        try {
+          if (await onConferma({ motivo: motivo.trim(), smontato: !!smontato, ...(tecnico ? { tecnico } : {}),
+            ...(nota.trim() ? { nota_cliente: nota.trim() } : {}), ...(smontato && msg.trim() ? { messaggio: msg.trim() } : {}) })) onClose();
+        } finally { setBusy(false); }
+      }}>{busy ? <Loader2 className="animate-spin" /> : <Ban />}Segna NON RIPARABILE</Button>}>
+      <div className="space-y-3">
+        <p className="text-sm text-muted-foreground">Il dispositivo non si ripara e torna al cliente <b>senza preventivo</b>: esito NEGATIVO, totale € 0.
+          La verifica si chiude da sola. <b>Al cliente non parte nulla adesso</b>: dopo si manda il PRONTO negativo («Dispositivo non riparabile: restituzione»).</p>
+        <Campo label="Perché non è riparabile (va al cliente nel PRONTO) *">
+          <input className={campo} autoFocus value={motivo} placeholder="es. scheda logica bruciata, non riparabile" onChange={(e) => setMotivo(e.target.value)} />
+        </Campo>
+        <Campo label="Nota per il cliente (facoltativa, va nel PRONTO)">
+          <textarea className={area} rows={2} value={nota} onChange={(e) => setNota(e.target.value)} placeholder="es. I dati non sono recuperabili." />
+        </Campo>
+        <div className="text-sm">
+          <div className="mb-1 font-medium">È stato smontato? *</div>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant={smontato === false ? "default" : "outline"} onClick={() => setSmontato(false)}>No: niente da richiudere</Button>
+            <Button size="sm" variant={smontato === true ? "default" : "outline"} onClick={() => setSmontato(true)}>Sì: va richiuso</Button>
+          </div>
+        </div>
+        {smontato && (<>
+          <div className="text-sm">
+            <div className="mb-1 font-medium">Chi lo richiude? <span className="text-xs text-muted-foreground">(riceve il messaggio nel gruppo; il PRONTO si manda dopo «Richiuso»)</span></div>
+            <div className="grid grid-cols-2 gap-2">
+              {attivi.map((t) => <Button key={t.codice} size="sm" variant={tecnico === t.codice ? "default" : "outline"} onClick={() => setTecnico(t.codice)}><UserCog />{t.nome}</Button>)}
+            </div>
+          </div>
+          <Campo label="Messaggio per il tecnico (facoltativo)">
+            <input className={campo} value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="es. richiudi con tutte le viti" />
+          </Campo>
+        </>)}
       </div>
     </Modale>
   );
@@ -147,9 +202,11 @@ export function DialogoStatoRiparazione({ stato, serveRicambio, totale, onClose,
   );
 }
 
-export function PannelloTecnici({ s, tecnici, ro, busy, onAssegnaVerifica, onChiudiVerifica, onRiapriVerifica, onAssegnaRiparazione, onStato, onVai }: {
+export function PannelloTecnici({ s, tecnici, ro, busy, onAssegnaVerifica, onChiudiVerifica, onRiapriVerifica, onAssegnaRiparazione, onStato, onVai, onNonRiparabile }: {
   s: Scheda; tecnici: Tecnico[]; ro: boolean; busy: boolean;
   onAssegnaVerifica: () => void; onChiudiVerifica: () => void; onRiapriVerifica: () => void; onAssegnaRiparazione: () => void;
+  /** 16/12/2026 (63739): «Non riparabile alla verifica» */
+  onNonRiparabile?: () => void;
   onStato: (stato: string) => void;
   onVai: (dove: "preventivo" | "lavorazione") => void;
 }) {
@@ -179,6 +236,13 @@ export function PannelloTecnici({ s, tecnici, ro, busy, onAssegnaVerifica, onChi
               {vs === "chiusa" && <Button size="sm" variant="ghost" disabled={busy} onClick={onRiapriVerifica}>Riapri la verifica</Button>}
             </div>
           )}
+          {/* 16/12/2026 (Christian, 63739): in verifica (o col preventivo non ancora accettato) il tecnico dice «non si ripara» */}
+          {!ro && onNonRiparabile && ["da_preventivare", "preventivo_inviato"].includes(st) && (
+            <Button size="sm" variant="outline" className="mt-2 border-rose-300 text-rose-800 hover:bg-rose-50 dark:text-rose-200" disabled={busy}
+              data-testid="non-riparabile-verifica" onClick={onNonRiparabile}
+              title="Il dispositivo non si ripara e torna al cliente senza preventivo: esito NEGATIVO, € 0. Al cliente non parte nulla: dopo si manda il PRONTO negativo.">
+              <Ban />Non riparabile alla verifica</Button>)}
+          {nonRiparabileVerifica(s) && <div className="mt-2"><Pill tono="rosso">⛔ Non riparabile alla verifica{s.esito_motivo ? `: ${String(s.esito_motivo).replace(/^Non riparabile alla verifica:\s*/i, "")}` : ""}</Pill></div>}
         </div>
         <div className="rounded-lg border p-3" data-testid="pannello-riparazione">
           <div className="mb-1 flex flex-wrap items-center gap-2 text-sm">
@@ -194,7 +258,7 @@ export function PannelloTecnici({ s, tecnici, ro, busy, onAssegnaVerifica, onChi
           {st === "rifiutato" && (
             <div className="mt-1">{s.rimontaggio === "da_fare" ? <Pill tono="verde">🔩 Da richiudere — {nomeTecnico(s.tecnico_riparazione, tecnici) || "da assegnare"}</Pill>
               : s.rimontaggio === "fatto" ? <Pill tono="blu">Richiuso · {nomeTecnico(s.tecnico_riparazione, tecnici)}: invia il pronto</Pill>
-                : s.rimontaggio === "non_serve" ? <Pill>Non smontato: invia il pronto</Pill> : <Pill tono="rosso">Da richiudere: assegna a un tecnico</Pill>}</div>)}
+                : s.rimontaggio === "non_serve" ? <Pill>{nonRiparabileVerifica(s) ? "Non smontato: manda il PRONTO negativo" : "Non smontato: invia il pronto"}</Pill> : <Pill tono="rosso">Da richiudere: assegna a un tecnico</Pill>}</div>)}
           {s.nota_cliente_esito && <div className="mt-2 rounded-md border border-sky-300 bg-sky-50 p-2 text-sm dark:bg-sky-950/30"><b>📣 Nota per il cliente:</b> {s.nota_cliente_esito}</div>}
           {["accettato", "pronto", "consegnato"].includes(st) && (
             <div className="mt-2 grid gap-1 rounded-md bg-muted/40 p-2 text-sm">

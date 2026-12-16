@@ -22,7 +22,7 @@ import { codiceErrore, eServeTitolare, toastErrore } from "@/lib/errori";
 import type { RicambioAtteso } from "@/lib/assistenza";
 import { fetchAPI } from "@/lib/api";
 import {
-  assAzione, assDocUrl, assEtichettaUrl, assModifica, assScheda, assTrackUrl, dataOra, documentoDaConvertire, DOCUMENTI_PDF, eur, nomeTecnico, pagaFineMese, type ConfigAssistenza, type DocPdf, type Esito, type Scheda,
+  assAzione, assDocUrl, assEtichettaUrl, assModifica, assScheda, assTrackUrl, dataOra, documentoDaConvertire, DOCUMENTI_PDF, eur, nomeTecnico, nonRiparabileVerifica, pagaFineMese, type ConfigAssistenza, type DocPdf, type Esito, type Scheda,
 } from "@/lib/assistenza";
 import { BannerDati, BackupDisco } from "./DatiCliente";
 import { RiconsegnaFineMese } from "./RiconsegnaFineMese";
@@ -44,7 +44,7 @@ import { Documenti } from "./Documenti";
 import { InviiProgrammati } from "./InviiProgrammati";
 import { Lavorazione } from "./Lavorazione";
 import { Preventivo, type BozzaPreventivo } from "./Preventivo";
-import { DialogoAssegna, DialogoChiudiVerifica, DialogoStatoRiparazione, PannelloTecnici } from "./Tecnici";
+import { DialogoAssegna, DialogoChiudiVerifica, DialogoNonRiparabile, DialogoStatoRiparazione, PannelloTecnici } from "./Tecnici";
 import { GsxUfficiale } from "./GsxUfficiale";
 import { GsxRiparazioniScheda } from "./GsxRiparazioniScheda";
 import { NotificheScheda } from "../NotificheGestire";
@@ -54,7 +54,7 @@ import { CampiAccettazioneOpencore, RiquadroOpencore } from "./OpenCore";
 
 type Bozza = Partial<Scheda>;
 type Dialogo = null | { k: "acconto"; inizio: "invia" | "incassa" } | { k: "invio"; tipo: TipoInvio } | { k: "chiudi_tutto" } | { k: "esito" } | { k: "pronto" } | { k: "pagato" } | { k: "consegna" } | { k: "corriere" } | { k: "stesso" } | { k: "cliente" }
-  | { k: "richiesta" } | { k: "assegna_verifica" } | { k: "chiudi_verifica" } | { k: "assegna_riparazione" } | { k: "assegna_rimontaggio" } | { k: "cambia_stato" } | { k: "stato_riparazione"; stato: string } | { k: "trova_dopo_preventivo" } | { k: "trova_ostativo" } | { k: "salta_preventivo" };
+  | { k: "richiesta" } | { k: "assegna_verifica" } | { k: "chiudi_verifica" } | { k: "assegna_riparazione" } | { k: "assegna_rimontaggio" } | { k: "cambia_stato" } | { k: "stato_riparazione"; stato: string } | { k: "trova_dopo_preventivo" } | { k: "trova_ostativo" } | { k: "salta_preventivo" } | { k: "non_riparabile" };
 
 function bozzaPreventivo(m: Partial<Scheda>): BozzaPreventivo {
   return { righe: (m.preventivo_righe as EstimateLine[]) || [], diagnosi: m.preventivo?.diagnosi || "", note: m.preventivo?.note || "",
@@ -936,6 +936,11 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
             title="La scheda va nella voce «Da gestire» in cima al cruscotto, con la nota, finché qualcuno non la segna «Gestita». Al cliente non parte nulla."
             data-testid="segna-da-gestire">📌 Segna da gestire</Button>)}
         {!ro && st === "accettato" && <Button size="sm" variant="outline" disabled={!!busy} onClick={() => setDlg({ k: "invio", tipo: "aggiornamento_riparazione" })}><MessageSquareText />Aggiornamento riparazione</Button>}
+        {/* 16/12/2026 (Christian, 63739): «aggiungi il pulsante non riparabile alla verifica direttamente» */}
+        {!ro && ["da_preventivare", "preventivo_inviato"].includes(st) && (
+          <Button size="sm" variant="outline" className="border-rose-300 text-rose-800" disabled={!!busy} onClick={() => setDlg({ k: "non_riparabile" })}
+            title="Il tecnico ha stabilito che non si ripara: torna al cliente senza preventivo (esito NEGATIVO, € 0). Al cliente non parte nulla: dopo si manda il PRONTO negativo.">
+            ⛔ Non riparabile alla verifica</Button>)}
         {/* 05/12/2026 (revisione Apple): da «da preventivare» / «preventivo inviato» si restituisce in un colpo solo:
             esito NEGATIVO, totale € 0, PRONTO con mail e WhatsApp di sempre (prima: rifiutato → non serve richiudere → pronto) */}
         {!ro && ["da_preventivare", "preventivo_inviato"].includes(st) && (
@@ -949,7 +954,7 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
               if (motivo && motivo.trim().length >= 5) azione("restituisci-senza-riparare", { motivo: motivo.trim() }, "Restituito senza riparare: PRONTO inviato (NEGATIVO, € 0)");
               else if (motivo !== null) toast.error("Scrivi il motivo (almeno qualche parola)");
             }}>Restituisci senza riparare</Button>)}
-        {!ro && st !== "in_arrivo" && st !== "consegnato" && !(st === "rifiutato" && !["fatto", "non_serve"].includes(s.rimontaggio || "")) && <Button size="sm" variant={(st === "accettato" && ["finita", "non_riparabile"].includes(s.riparazione_stato || "")) || st === "rifiutato" ? "default" : "outline"} disabled={!!busy} onClick={() => setDlg({ k: "pronto" })}>PRONTO</Button>}
+        {!ro && st !== "in_arrivo" && st !== "consegnato" && !(st === "rifiutato" && !["fatto", "non_serve"].includes(s.rimontaggio || "")) && <Button size="sm" variant={(st === "accettato" && ["finita", "non_riparabile"].includes(s.riparazione_stato || "")) || st === "rifiutato" ? "default" : "outline"} disabled={!!busy} onClick={() => setDlg({ k: "pronto" })}>{st === "rifiutato" && nonRiparabileVerifica(s) ? "Manda il PRONTO negativo" : "PRONTO"}</Button>}
         {!ro && st === "pronto" && <Button size="sm" variant={s.pagata || s.saldo <= 0 ? "default" : "outline"} disabled={!!busy} onClick={() => setDlg({ k: "consegna" })}>{s.pagata || s.saldo <= 0 || pagaFineMese(s) ? "CONSEGNA" : "💶 Incassa e consegna"}</Button>}
         <span className="mx-0.5 hidden h-6 w-px bg-border sm:block" />
         <MenuPdf id={s.id} prima={() => salva(true)} />
@@ -1089,6 +1094,7 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
           onAssegnaVerifica={() => setDlg({ k: "assegna_verifica" })} onChiudiVerifica={() => setDlg({ k: "chiudi_verifica" })}
           onRiapriVerifica={() => azione("riapri-verifica", {}, "Verifica riaperta")}
           onAssegnaRiparazione={() => setDlg({ k: "assegna_riparazione" })} onStato={statoRiparazione}
+          onNonRiparabile={() => setDlg({ k: "non_riparabile" })}
           onVai={(dove) => vaiA(dove === "preventivo" ? "preventivo" : "lavorazione")} />
         </Piega>
       </div>
@@ -1220,6 +1226,11 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
       {dlg?.k === "assegna_verifica" && <DialogoAssegna titolo={`Assegna in verifica — scheda ${s.sigla}`} tecnici={tecnici} attuale={s.tecnico_verifica}
         testo="Chi fa la verifica (test in ingresso / diagnosi)? Il tecnico poi scrive la verifica e la chiude." onClose={() => setDlg(null)}
         onAssegna={async (t, m) => !!(await azione("assegna-verifica", { tecnico: t, messaggio: m }, `Verifica assegnata a ${t}${m ? " con messaggio" : ""}`))} />}
+      {/* 16/12/2026 (Christian, 63739): non riparabile alla verifica → poi «Manda il pronto negativo» (prossimo passo) */}
+      {dlg?.k === "non_riparabile" && <DialogoNonRiparabile s={s} tecnici={tecnici} onClose={() => setDlg(null)}
+        onConferma={async (body) => !!(await azione("non-riparabile-verifica", body, body.smontato
+          ? `Non riparabile alla verifica: da richiudere (${body.tecnico || "tecnico"}), poi manda il PRONTO negativo`
+          : "Non riparabile alla verifica: ora manda il PRONTO negativo (€ 0)"))} />}
       {dlg?.k === "chiudi_verifica" && <DialogoChiudiVerifica s={s} tecnici={tecnici} onClose={() => setDlg(null)}
         onChiudi={async (body) => !!(await azione("chiudi-verifica", body, "Verifica chiusa: da preventivare"))} />}
       {dlg?.k === "assegna_riparazione" && <DialogoAssegna titolo={`Assegna in riparazione — scheda ${s.sigla}`} tecnici={tecnici} attuale={s.tecnico_riparazione}

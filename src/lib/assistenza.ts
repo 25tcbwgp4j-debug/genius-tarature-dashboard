@@ -92,6 +92,8 @@ export interface Scheda extends SchedaBreve {
     pagamento?: { il: string | null; modo: string | null; fonte: string; rimborso?: { importo: number; note_credito: string } } | null;
     note_credito?: { id: string; numero: string; data: string; totale: number }[] };
   anagrafica: Anagrafica | null; etichetta_stato: string; prova: boolean;
+  /** 16/12/2026 (Christian, 63739): «non riparabile alla verifica» (calcolato dal backend, vedi nonRiparabileVerifica) */
+  non_riparabile_verifica?: boolean;
   // v2 (04-05/10/2026)
   famiglia: string | null; modello_fonte: string | null; modello_da_scheda: string | null; con_alimentatore: boolean | null;
   /** 30/11/2026 (migr. 227): dispositivo già reimpacchettato per la spedizione */ impacchettato?: boolean | null; impacchettato_il?: string | null; impacchettato_da?: string | null;
@@ -341,6 +343,11 @@ export const ETICHETTA_STATO: Record<string, string> = {
   in_arrivo: "In arrivo", da_preventivare: "Da preventivare", preventivo_inviato: "Preventivo inviato", accettato: "In riparazione",
   rifiutato: "Rifiutato", pronto: "Pronto", consegnato: "Consegnato", annullata: "Annullata",
 };
+/** 16/12/2026 (Christian, 63739): NON RIPARABILE ALLA VERIFICA — come assistenza_v2.non_riparabile_verifica: restituzione
+ *  senza preventivo (dentro la scheda è il giro del «rifiutato», ma il cliente non ha rifiutato nulla). */
+export function nonRiparabileVerifica(s: { riparazione_stato?: string | null; preventivo_stato?: string | null; preventivo_esito?: string | null }): boolean {
+  return s.riparazione_stato === "non_riparabile" && (s.preventivo_stato === "rifiutato" || (!s.preventivo_stato && s.preventivo_esito === "rifiutato"));
+}
 export const FASI: [string, string][] = [["accettazione", "Accettazione"], ["preventivo", "Preventivo"], ["aggiornamento", "Aggiorn."],
   ["pronto", "Pronto"], ["pagamento", "Pagamento"], ["consegna", "Consegna"]];
 

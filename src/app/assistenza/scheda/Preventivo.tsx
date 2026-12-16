@@ -150,7 +150,8 @@ export function Preventivo({ s, attuale, bz, setBz, ro, onInvia, onNotaInterna, 
   }
 
 
-  const statoPrev = accettato ? <Pill tono="verde">accettato</Pill> : s.preventivo_stato === "rifiutato" ? <Pill tono="rosso">rifiutato</Pill>
+  // 16/12/2026 (63739): non riparabile alla verifica → il preventivo non c'è, non è «rifiutato»
+  const statoPrev = accettato ? <Pill tono="verde">accettato</Pill> : s.preventivo_stato === "rifiutato" ? <Pill tono="rosso">{s.riparazione_stato === "non_riparabile" ? "non riparabile alla verifica: nessun preventivo" : "rifiutato"}</Pill>
     : inviato ? <Pill tono="blu">inviato {dataOra(s.preventivo_inviato_il)}{s.preventivo_inviato_da ? ` · ${s.preventivo_inviato_da}` : ""}</Pill>
       : righe.length ? <Pill tono="ambra">da inviare</Pill> : <Pill>da fare</Pill>;
 
