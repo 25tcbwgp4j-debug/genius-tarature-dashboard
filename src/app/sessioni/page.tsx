@@ -17,6 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { MEPA_STATI, etichettaMepa, type Mepa } from "@/lib/mepa";
 import { getStatusConfig, getPaymentConfig } from "@/lib/constants";
 import { eProvvisoria } from "@/lib/numeroSessione";
 
@@ -716,6 +717,7 @@ export default function SessionsPage() {
                       <span className="text-sm font-semibold text-gray-700">
                         {parseFloat(s.total_amount || 0).toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
                       </span>
+                      {s.mepa && <Badge className={`${MEPA_STATI[(s.mepa as Mepa).stato]?.color || ""} text-xs`}>{etichettaMepa(s.mepa as Mepa)}</Badge>}
                       {/* Badge stato sessione */}
                       {(() => {
                         const cfg = getStatusConfig(s.status, s);

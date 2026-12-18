@@ -73,6 +73,7 @@ import { ProformaDialog } from "./FatturaPanel";
 import { SpedizioneSessione } from "./SpedizioneSessione";
 import { ProntoProgrammato } from "./ProntoProgrammato";
 import { DelegaRitiro } from "./DelegaRitiro";
+import { TrattativaMepa } from "./TrattativaMepa";
 import { AssistenzaSessione } from "./AssistenzaSessione";
 import { AvvisoScansioneModal, PromemoriaScansione } from "./ScansioneRapporti";
 import { StampaRapportiDialog, type RapportoDaStampare } from "./StampaRapporti";
@@ -842,6 +843,8 @@ export default function SessionDetail() {
         {/* Delega al ritiro (20/10/2026, migr. 122): chi ritira al posto del cliente, sempre in vista */}
         <DelegaRitiro key={[session.delega_ritiro_nome, session.delega_ritiro_documento, session.delega_ritiro_nota].join("|")}
           sessionId={sessionId} session={session} onSalvato={loadSession} />
+        {/* Trattativa MePA (18/12/2026, migr. 260): numero, stato, CIG e termini, che passano nella fattura */}
+        <TrattativaMepa key={`mepa-${JSON.stringify(session.mepa || null)}`} sessionId={sessionId} mepa={session.mepa} onSalvato={loadSession} />
         {/* Scansione dei rapporti firmati richiesta dal cliente/destinatario: promemoria finché non è fatta (08/10/2026) */}
         <PromemoriaScansione sessionId={sessionId} stato={scansione} operatore={opNota !== "operatore non scelto" ? opNota : undefined}
           onAggiornato={loadSession} />

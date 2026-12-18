@@ -1,5 +1,6 @@
 "use client";
 
+import { MEPA_STATI, etichettaMepa, type Mepa } from "@/lib/mepa";
 import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -224,6 +225,7 @@ function HomeTarature() {
                   <span className="text-sm font-medium">
                     {euro(parseFloat(session.total_amount || 0))}
                   </span>
+                  {session.mepa && <Badge className={MEPA_STATI[(session.mepa as Mepa).stato]?.color}>{etichettaMepa(session.mepa)}</Badge>}
                   {(() => {
                     const cfg = getStatusConfig(session.status, session);
                     return (
