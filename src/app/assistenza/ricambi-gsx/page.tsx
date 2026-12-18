@@ -5,7 +5,7 @@
 // o il prezzo di stock se il pezzo non ha reso. In testa il prezzo ufficiale Apple della batteria (al cliente, IVA
 // inclusa) e le franchigie AppleCare+. Dal 23/10/2026 li vedono tutti (Christian).
 // 30/11/2026 (OdL A-07): «Prezzo cliente» e «Scontato da» di ogni ricambio Mac (MacBook + iMac), regola del listino
-// (GSX × 1,10 × 1,22 × 1,1396 → 29/49/79/99, batteria mai sotto Apple; listino = +11% tra 50 e 90 € alla decina).
+// (GSX × 1,10 × 1,22 × 1,1396 → 29/49/79/99, batteria = prezzo della pagina Apple; listino = +11% tra 50 e 90 € alla decina).
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, Search, Wrench } from "lucide-react";
@@ -66,7 +66,7 @@ export default function RicambiGsx() {
         <h1 className="text-xl font-semibold flex items-center gap-2"><Wrench className="h-5 w-5" /> Ricambi Apple — prezzi GSX</h1>
         <p className="text-sm text-gray-500 mt-1">
           Costo d&apos;acquisto Genius dal GSX (Mac, MacBook Neo, iMac, iPad, iPhone 17), IVA esclusa (col reso del pezzo guasto; se il pezzo non ha reso, prezzo di stock).
-          Rilevati il {modelli[0] ? new Date(modelli[0].rilevato_il).toLocaleDateString("it-IT") : "…"} · <b>Prezzo cliente</b> (IVA inclusa) = GSX × 1,10 × 1,22 × 1,1396 arrotondato a 29/49/79/99 (batteria mai sotto il prezzo Apple) · <b>Scontato da</b> = prezzo cliente + 11% (tra 50 e 90 €) alla decina. Solo Mac (MacBook e iMac).
+          Rilevati il {modelli[0] ? new Date(modelli[0].rilevato_il).toLocaleDateString("it-IT") : "…"} · <b>Prezzo cliente</b> (IVA inclusa) = GSX × 1,10 × 1,22 × 1,1396 arrotondato a 29/49/79/99 (batteria = prezzo della pagina Apple, senza «scontato da») · <b>Scontato da</b> = prezzo cliente + 11% (tra 50 e 90 €) alla decina. Solo Mac (MacBook e iMac).
         </p>
       </div>
 

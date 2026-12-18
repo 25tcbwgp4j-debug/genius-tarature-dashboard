@@ -5,7 +5,7 @@
 // Per ogni MacBook, dal più vecchio al più nuovo: scheda logica, Touch ID, display, top case, batteria, trackpad.
 //   costo GSX col reso → × 1,10 (Bagnetti) × 1,22 (IVA) = quanto lo paghiamo → proposto (21/10/2026: × 1,1396 come
 //   394 → 449, finale 29/49/79/99) → «scontato da» = prezzo di listino (+11%, tra 50 e 90 €, alla decina piena).
-//   Batteria: mai sotto il prezzo Apple. 1ª ipotesi già proposta (storico schede): da convalidare.
+//   Batteria: il prezzo della pagina Apple, senza «scontato da» (18/12/2026). 1ª ipotesi già proposta (storico schede): da convalidare.
 // Il titolare convalida la proposta o scrive il suo prezzo; per scheda logica, display e top case imposta anche i prezzi
 // della 1ª ipotesi (riparazione scheda, solo pannello, sola tastiera / Touch Bar / trackpad). Sotto, le righe del preventivo.
 
@@ -169,7 +169,7 @@ export default function PrezziUfficiali() {
         <h1 className="text-xl font-semibold flex items-center gap-2"><Tags className="h-5 w-5" /> Prezzi assistenza ufficiale {fam === "imac" ? "iMac" : "MacBook"}</h1>
         <p className="text-sm text-gray-500 mt-1">
           Costo GSX col reso × 1,10 (Bagnetti) × 1,22 (IVA) = quanto lo paghi · proposto: × 1,1396 (come 394 → 449), finale 29/49/79/99
-          (o il margine minimo che scrivi) · scontato da = prezzo di listino: +11% (tra 50 e 90 €) alla decina piena · batteria mai sotto il prezzo Apple ·
+          (o il margine minimo che scrivi) · scontato da = prezzo di listino: +11% (tra 50 e 90 €) alla decina piena · batteria = prezzo della pagina Apple, senza «scontato da» ·
           1ª ipotesi già proposta dallo storico delle schede: controlla e convalida.
           «Convalida» se ti va bene, altrimenti scrivi il prezzo e «Salva».
         </p>
