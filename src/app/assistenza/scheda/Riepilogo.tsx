@@ -132,7 +132,9 @@ export function RiepilogoScheda({ s, tecnici, onVai }: {
             <span>3 · Accettato / consuntivo</span>{s.preventivo_esito && s.preventivo_esito !== "attesa" && <span className="normal-case">{s.preventivo_esito}</span>}</div>
           {s.lavorazione ? <div className="whitespace-pre-line text-sm font-medium">{s.lavorazione}</div>
             : <div className="text-sm text-muted-foreground">{s.preventivo_esito === "accettato" ? "accettato: lavorazione non ancora scritta" : s.preventivo_esito === "rifiutato" ? (s.riparazione_stato === "non_riparabile" ? "non riparabile alla verifica: si restituisce senza intervento" : "preventivo rifiutato: si restituisce senza intervento") : "non ancora accettato"}</div>}
-          {s.totale_lavorazione != null && s.lavorazione && <div className="mt-1.5 text-base font-bold">Totale {eur(s.totale_lavorazione)}</div>}
+          {s.totale_lavorazione != null && s.lavorazione && <div className="mt-1.5 text-base font-bold">Totale {eur(s.totale_dovuto ?? s.totale_lavorazione)}
+            {/* 18/12/2026: il totale comprende le voci solo in fattura (kit adesivi) */}
+            {Number(s.totale_solo_fattura || 0) > 0 && <span className="ml-1 text-xs font-normal text-violet-800">(di cui {eur(s.totale_solo_fattura)} solo in fattura)</span>}</div>}
         </button>
       </div>
       {/* SITUAZIONE */}

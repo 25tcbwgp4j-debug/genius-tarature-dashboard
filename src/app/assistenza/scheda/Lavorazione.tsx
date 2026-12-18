@@ -3,11 +3,11 @@
 // LAVORAZIONE (05/10/2026, specifica §2-3): ricambi (disponibile / in attesa con data d'arrivo e dove è stato ordinato:
 // NOTA INTERNA), tecnico della verifica e sue note, tecnico della riparazione e sue note, LAVORAZIONE EFFETTUATA
 // (precompilata dall'ipotesi accettata), totale, esito. Tutto ciò che è interno non va mai sui PDF del cliente.
-import { dec0, pulisciImporto } from "@/lib/importi";
+import { dec0, parseDec, pulisciImporto } from "@/lib/importi";
 import { chiediTesto, conferma } from "@/components/Conferma";
 import { Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { eur, type Scheda, type VoceLavorazione } from "@/lib/assistenza";
+import { eur, KIT_ADESIVI, type Scheda, type VoceLavorazione, type VoceSoloFattura } from "@/lib/assistenza";
 import { cn } from "@/lib/utils";
 import { Campo, Pill, Scelta, Sezione, area, campo } from "./ui";
 
@@ -21,7 +21,12 @@ export function Lavorazione({ s, v, set, ro, roImporti = false, tecnici, busy, o
 }) {
   const tl = v("totale_lavorazione");
   // 27/10/2026 (63182): con i totali vuoti vale il totale ricavato dal backend (voci accettate + spedizione)
-  const tot = tl !== null && tl !== undefined && String(tl) !== "" ? tl : (s.preventivo_totale ?? s.totale_dovuto);
+  // 18/12/2026 (Christian): + le voci SOLO IN FATTURA (kit adesivi), che non stanno nel totale della lavorazione né nel preventivo
+  const vsf = (v("voci_solo_fattura") as VoceSoloFattura[] | null | undefined) || [];
+  const extra = soloFatturaValide(s, String(v("esito") || "")) ? vsf.reduce((n, r) => n + (Number(r.p) || 0), 0) : 0;
+  const base = tl !== null && tl !== undefined && String(tl) !== "" ? Number(tl)
+    : (s.preventivo_totale ?? (Number(s.totale_dovuto || 0) - Number(s.totale_solo_fattura || 0)));
+  const tot = Math.round((Number(base || 0) + extra) * 100) / 100;
   const acc = Number(v("acconto") || 0);
   const saldo = Number(tot || 0) - acc;
   const T = (k: keyof Scheda, l: string, extra: React.ComponentProps<"input"> = {}) => (
@@ -73,6 +78,7 @@ export function Lavorazione({ s, v, set, ro, roImporti = false, tecnici, busy, o
               <div className={`rounded-md px-2.5 py-2 text-sm ${saldo > 0 ? "bg-amber-50 text-amber-950 dark:bg-amber-950/30 dark:text-amber-100" : "bg-muted/50"}`}>Totale <b>{eur(tot)}</b> · acconto {eur(acc)}<br />{saldo > 0 ? "DA PAGARE" : "SALDO"} <b className="text-base">{eur(saldo)}</b></div>
             )}
           </div>
+          <VociSoloFattura voci={vsf} valide={soloFatturaValide(s, String(v("esito") || ""))} ro={ro || roImporti} onCambia={(x) => set("voci_solo_fattura", x)} />
         </div>
         {/* 27/10/2026 (Christian, 63121): dispositivo SOSTITUITO (iPhone, iPad, Pencil…) → nuovo seriale/IMEI, comunicato al cliente
             in evidenza in pronto, consuntivo, spedizione (mail, WhatsApp e PDF) */}
@@ -229,4 +235,47 @@ function avvisoAirpods(s: Scheda, lav: string): boolean {
   const airpods = /airpods/i.test(`${s.famiglia || ""} ${s.prodotto || ""} ${s.modello || ""}`);
   const sostituzione = /sostitu|cambio|nuov[ao]/i.test(lav) && /cuffi|auricolar|custodia|case|ricarica/i.test(lav);
   return airpods && sostituzione && !/DISASSOCIARE/i.test(lav);
+}
+
+
+/** 18/12/2026: come il backend (assistenza_preventivo.solo_fattura_valide): niente voci solo in fattura con esito NEGATIVO,
+ *  dispositivo non riparabile o preventivo rifiutato (il kit si usa solo riassemblando dopo la riparazione). */
+function soloFatturaValide(s: Scheda, esito: string): boolean {
+  return !esito.toUpperCase().startsWith("NEGAT") && s.riparazione_stato !== "non_riparabile" && s.preventivo_esito !== "rifiutato";
+}
+
+/** 18/12/2026 (Christian): VOCI SOLO IN FATTURA — es. il KIT ADESIVI (biadesivo degli iMac dal 2012, € 16). Non compaiono MAI nel
+ *  preventivo (PDF, mail, WhatsApp, pagina di accettazione): entrano nel totale da pagare, nel PRONTO, nello scontrino e nella fattura.
+ *  Si salvano con «Salva» come gli altri campi della scheda. */
+function VociSoloFattura({ voci, valide, ro, onCambia }: { voci: VoceSoloFattura[]; valide: boolean; ro: boolean; onCambia: (v: VoceSoloFattura[]) => void }) {
+  const ha = (t: string) => voci.some((r) => r.t === t);
+  async function aggiungi() {
+    const t = (await chiediTesto({ titolo: "Voce solo in fattura", testo: "Va in fattura e nello scontrino, mai nel preventivo.", etichetta: "Descrizione", obbligatorio: true, ok: "Avanti" }) || "").trim().toUpperCase();
+    if (!t) return;
+    const p = parseDec(await chiediTesto({ titolo: t, etichetta: "Prezzo € IVA compresa", segnaposto: "16,00", obbligatorio: true, ok: "Aggiungi" }));
+    if (p === null || !(p > 0)) return;
+    onCambia([...voci, { t, p: Math.round(p * 100) / 100 }]);
+  }
+  return (
+    <div className="rounded-lg border border-violet-300 bg-violet-50/60 p-3 dark:border-violet-900 dark:bg-violet-950/20" data-testid="voci-solo-fattura">
+      <div className="mb-1 flex flex-wrap items-center gap-2">
+        <span className="text-sm font-semibold">🧾 Voci solo in fattura (non compaiono nel preventivo)</span>
+        {!ro && <>
+          <Button size="xs" variant="outline" className="ml-auto" disabled={ha(KIT_ADESIVI.t)} onClick={() => onCambia([...voci, KIT_ADESIVI])}>+ KIT ADESIVI REINSTALLAZIONE DISPLAY E RIASSEMBLAGGIO € 16</Button>
+          <Button size="xs" variant="outline" onClick={aggiungi}>+ Altra voce</Button>
+        </>}
+      </div>
+      {voci.length === 0 ? <p className="text-xs text-muted-foreground">Nessuna. Si aggiungono al totale da pagare, al PRONTO, allo scontrino e alla fattura, mai al preventivo.</p> : (
+        <ul className="space-y-1 text-sm">
+          {voci.map((r, i) => (
+            <li key={`${r.t}-${i}`} className={cn("flex items-center gap-2", !valide && "text-muted-foreground line-through")}>
+              <span className="flex-1">{r.t}</span><b className="tabular-nums">{eur(r.p)}</b>
+              {!ro && <Button size="xs" variant="ghost" title="Togli la voce" onClick={() => onCambia(voci.filter((_, j) => j !== i))}>✕</Button>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {voci.length > 0 && !valide && <p className="mt-1 text-xs text-amber-800">Esito negativo / non riparabile / preventivo rifiutato: queste voci NON si fanno pagare.</p>}
+    </div>
+  );
 }

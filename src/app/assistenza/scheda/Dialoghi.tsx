@@ -333,7 +333,11 @@ export function DialogoPronto({ s, lavorazione, totale, onClose, onInvia, paypal
   // 27/10/2026 (Christian, 63182): totale ed esito dallo STESSO calcolo del backend (totale_dovuto / esito_pronto): le schede
   // FileMaker hanno i totali vuoti e l'esito «DA ULTIMARE» → prima il pronto diceva «nulla da pagare» e il PDF «non conclusa»
   const vuoto = (x: unknown) => x === null || x === undefined || String(x).trim() === "";
-  const totIniziale = !vuoto(totale) ? totale : !vuoto(s.totale_lavorazione) ? s.totale_lavorazione : (s.totale_dovuto ?? "");
+  // 18/12/2026 (Christian): le voci SOLO IN FATTURA (kit adesivi) il backend le somma sempre a parte → qui il totale della
+  // lavorazione è il dovuto MENO quelle (altrimenti si salverebbero dentro «totale_lavorazione» e si conterebbero due volte)
+  const extraFattura = Number(s.totale_solo_fattura || 0);
+  const totIniziale = !vuoto(totale) ? totale : !vuoto(s.totale_lavorazione) ? s.totale_lavorazione
+    : (s.totale_dovuto == null ? "" : Math.round((Number(s.totale_dovuto) - extraFattura) * 100) / 100);
   const ricavato = vuoto(totale) && vuoto(s.totale_lavorazione) && vuoto(s.preventivo_totale) && Number(s.totale_dovuto || 0) > 0;
   // 15/11/2026 (piano 0.2): totale scritto all'italiana («89,00»), non «89»
   const [tot, setTot] = useState(vuoto(totIniziale) ? "" : (Number.isFinite(Number(totIniziale)) ? Number(totIniziale).toFixed(2).replace(".", ",") : String(totIniziale)));
@@ -378,7 +382,8 @@ export function DialogoPronto({ s, lavorazione, totale, onClose, onInvia, paypal
   const totNum = num(tot);
   // 14/12/2026 (lotto 3 punto 5): un totale scritto male («1.200.50», «12a») NON vale 0 («nulla da pagare»): errore e pulsante spento
   const totErrato = String(tot).trim() !== "" && Number.isNaN(parseDec(tot));
-  const gratis = totNum - (Number(s.acconto) || 0) <= 0.009 || !!s.pagata;
+  const extraEff = esito === "NEGATIVO" ? 0 : extraFattura;   // con esito negativo le voci solo in fattura non si pagano
+  const gratis = totNum + extraEff - (Number(s.acconto) || 0) <= 0.009 || !!s.pagata;
   // 16/11/2026 (Christian, 63401): due ipotesi sommate (998 invece di 419) → il totale non può superare il preventivo
   // accettato senza la conferma esplicita (lo controlla anche il backend: blocco «importo»)
   const atteso = ctl?.importo_atteso ?? null;
@@ -457,11 +462,13 @@ export function DialogoPronto({ s, lavorazione, totale, onClose, onInvia, paypal
               <select className={campo} value={pagEff} onChange={(e) => setPag(e.target.value)}>
                 <option value="">Al banco (contanti / POS)</option><option value="bonifico">Bonifico (IBAN)</option><option value="paypal">PayPal (+ commissione)</option><option value="fine_mese">Fine mese (rivenditore)</option></select>)}
               {!gratis && pagEff === "paypal" && <span className="mt-1 block rounded bg-sky-50 px-1 text-xs text-sky-900 dark:bg-sky-950/40 dark:text-sky-100">
-                PayPal: si chiede {paypalFee ? eur(lordoPaypal(totNum - (Number(s.acconto) || 0), paypalFee)) : "il saldo + la commissione"} (saldo + commissione PayPal{paypalFee ? ` ${String(paypalFee.pct).replace(".", ",")}% + ${eur(paypalFee.fisso)}` : ""}: a noi arriva netto il saldo); mail, WhatsApp e PDF del consuntivo si rifanno con PayPal{s.pagamento_abituale === "paypal" ? " · cliente che paga di solito con PayPal" : ""}</span>}
+                PayPal: si chiede {paypalFee ? eur(lordoPaypal(totNum + extraEff - (Number(s.acconto) || 0), paypalFee)) : "il saldo + la commissione"} (saldo + commissione PayPal{paypalFee ? ` ${String(paypalFee.pct).replace(".", ",")}% + ${eur(paypalFee.fisso)}` : ""}: a noi arriva netto il saldo); mail, WhatsApp e PDF del consuntivo si rifanno con PayPal{s.pagamento_abituale === "paypal" ? " · cliente che paga di solito con PayPal" : ""}</span>}
             </Campo>
             <Campo label="Totale € (IVA compresa)"><input className={`${campo} text-right font-semibold ${totErrato ? "border-2 border-red-500" : ""}`} aria-invalid={totErrato || undefined} inputMode="decimal" value={tot} onChange={(e) => setTot(e.target.value)} />
               {totErrato ? <span className="mt-1 block text-right text-sm font-semibold text-red-700 dark:text-red-300" role="alert">Totale non leggibile: scrivi ad esempio 1200,50</span>
                 : <span className="mt-1 block text-right text-sm font-semibold">{eur(totNum)}</span>}
+              {extraEff > 0 && !totErrato && <span className="mt-1 block rounded bg-violet-50 px-1 text-right text-xs text-violet-900 dark:bg-violet-950/40 dark:text-violet-100" data-testid="pronto-solo-fattura">
+                + voci solo in fattura {eur(extraEff)} ({(s.voci_solo_fattura || []).map((r) => r.t).join(", ")}) = da pagare <b>{eur(totNum + extraEff)}</b></span>}
               {ricavato && <span className="mt-1 block rounded bg-amber-100 px-1 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">Ricavato dalle voci accettate del preventivo + spedizione (i totali della scheda erano vuoti): controllalo</span>}</Campo>
             <Campo label="Esito">
               <select className={campo} value={esito} onChange={(e) => setEsito(e.target.value)}><option value="EFFETTUATO">Effettuato</option><option value="NEGATIVO">Negativo</option></select>

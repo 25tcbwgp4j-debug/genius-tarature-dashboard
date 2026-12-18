@@ -56,6 +56,10 @@ export interface Anagrafica { id: string; denominazione: string; piva?: string |
   /** 15/11/2026 (piano 1.6): pagamento a fine mese (in fatt_anagrafiche.dati; lo cambia solo il titolare) */
   pagamento_mensile?: boolean | null; dati?: { pagamento_mensile?: boolean | null } | null }
 export interface SchedaCliente extends Anagrafica { schede: { id: string; sigla: string; prodotto: string | null; modello: string | null; difetto: string | null; stato: string; created_at: string }[] }
+/** 18/12/2026 (Christian): voce che va SOLO in fattura/scontrino (mai nel preventivo): descrizione MAIUSCOLA, prezzo IVA compresa */
+export type VoceSoloFattura = { t: string; p: number };
+export const KIT_ADESIVI: VoceSoloFattura = { t: "KIT ADESIVI REINSTALLAZIONE DISPLAY E RIASSEMBLAGGIO", p: 16 };
+
 export interface Scheda extends SchedaBreve {
   /** 14/12/2026 (D7): scheda chiusa o pagata → l'operatore corregge solo intestazione, telefono, email, seriale/IMEI e note */
   blocco_d7?: { motivo: string; campi_modificabili: string[]; chiusa: boolean } | null;
@@ -66,7 +70,9 @@ export interface Scheda extends SchedaBreve {
   /** 15/11/2026 (piano 0.2, 63407): lavorazione confermata dal tecnico a «riparazione finita» */
   lavorazione_confermata_il?: string | null; lavorazione_confermata_da?: string | null;
   /** 27/10/2026 (63182): calcolati dal backend (stessa regola di pronto, PDF, mail) */
-  totale_dovuto?: number; esito_pronto?: string; seriale_nuovo?: string | null; imei_nuovo?: string | null; consegna_effettiva?: "ritiro" | "spedizione";
+  totale_dovuto?: number; esito_pronto?: string;
+  /** 18/12/2026 (Christian): voci SOLO IN FATTURA (kit adesivi iMac € 16): mai nel preventivo, sempre in scontrino/fattura e nel dovuto */
+  voci_solo_fattura?: VoceSoloFattura[] | null; totale_solo_fattura?: number; seriale_nuovo?: string | null; imei_nuovo?: string | null; consegna_effettiva?: "ritiro" | "spedizione";
   /** 12/11/2026: ultima lettura Apple GSX salvata nella scheda (Decodifica): dispositivo, garanzia, ricambi col preventivo pronto, riparazioni GSX */
   gsx?: GsxDispositivo | null; gsx_letto_il?: string | null; difetto_apple?: DifettoApple[] | null; copertura?: CoperturaScheda | null;
   anagrafica_id: string | null; referente: string | null; telefono_referente: string | null; indirizzo_spedizione: string | null; imei: string | null;
