@@ -110,6 +110,9 @@ function NuovaSpedizione({ stato, onFatta }: { stato: SpedStato; onFatta: () => 
   const [tipo, setTipo] = useState<SpedTipo>("spedizione");
   const [corriere, setCorriere] = useState<"UPS" | "DHL" | "GLS">("UPS");
   const [giorno, setGiorno] = useState(prossimoFeriale());
+  // 21/12/2026: fascia oraria del ritiro (prima non si sceglieva: UPS 9-18, GLS 9-13 e 14-18 fissi)
+  const [dalle, setDalle] = useState("09:00");
+  const [alle, setAlle] = useState("18:00");
   const [colli, setColli] = useState(1);
   const [peso, setPeso] = useState(1);
   const [ind, setInd] = useState<Partial<SpedIndirizzo>>({});
@@ -134,17 +137,19 @@ function NuovaSpedizione({ stato, onFatta }: { stato: SpedStato; onFatta: () => 
   const corpoLibera = useCallback(() => ({
     attivita, corriere, tipo, giorno: prenota ? giorno : undefined, colli, peso_kg: peso, controparte: ind,
     email: email ?? "", customer_id: customerId, riferimento, contenuto, note, test: prova,
-  }), [attivita, corriere, tipo, prenota, giorno, colli, peso, ind, email, customerId, riferimento, contenuto, note, prova]);
+    pickup_ready: prenota ? dalle : undefined, pickup_close: prenota ? alle : undefined,
+  }), [attivita, corriere, tipo, prenota, giorno, dalle, alle, colli, peso, ind, email, customerId, riferimento, contenuto, note, prova]);
   const corpoSessione = useCallback(() => ({
     direction: direzione as "ritiro" | "riconsegna", carrier: corriere, book_pickup: prenota, pickup_date: prenota ? giorno : null,
     packages: colli, weight_kg: peso, address: ind, email: email ?? undefined, send_email: mail, send_whatsapp: wa, test: prova,
-  }), [direzione, corriere, prenota, giorno, colli, peso, ind, email, mail, wa, prova]);
+    pickup_ready: prenota ? dalle : undefined, pickup_close: prenota ? alle : undefined,
+  }), [direzione, corriere, prenota, giorno, dalle, alle, colli, peso, ind, email, mail, wa, prova]);
   // 05/12/2026 (revisione Apple): anche colli e peso (il backend li legge: prima l'etichetta della scheda usciva sempre 1 collo, 1 kg)
   const corpoScheda = useCallback(() => ({
     operatore, corriere, direzione, indirizzo: ind, giorno_ritiro: prenota ? giorno : undefined,
     prenota: direzione === "riconsegna" ? prenota : undefined, test: prova, invia_mail: mail, stampa: !prova && banco,
-    colli, peso_kg: peso,
-  }), [operatore, corriere, direzione, ind, prenota, giorno, prova, mail, banco, colli, peso]);
+    colli, peso_kg: peso, pickup_ready: prenota ? dalle : undefined, pickup_close: prenota ? alle : undefined,
+  }), [operatore, corriere, direzione, ind, prenota, giorno, dalle, alle, prova, mail, banco, colli, peso]);
 
   // anteprima (indirizzo, campi mancanti, testo della mail) — dall'API giusta per il tipo di pratica
   const chiave = JSON.stringify({ modo, id: pratica?.id, tipo, corriere, giorno, ind, email, attivita, riferimento, prova });
@@ -252,6 +257,9 @@ function NuovaSpedizione({ stato, onFatta }: { stato: SpedStato; onFatta: () => 
               <div className="flex gap-1">{(["UPS", "DHL", "GLS"] as const).map((c) => <Button key={c} size="sm" variant={corriere === c ? "default" : "outline"} onClick={() => setCorriere(c)}>{c}</Button>)}</div>
               {prenota && <label className="flex flex-col"><span className="text-xs text-muted-foreground">Giorno del ritiro (lun-ven)</span>
                 <Input type="date" className="h-8 w-40" value={giorno} onChange={(e) => setGiorno(e.target.value)} /></label>}
+              {prenota && <label className="flex flex-col"><span className="text-xs text-muted-foreground">Fascia del ritiro{corriere === "GLS" ? " (GLS: in giornata solo prima delle 12)" : ""}</span>
+                <span className="flex items-center gap-1"><Input type="time" step={1800} className="h-8 w-28" value={dalle} onChange={(e) => setDalle(e.target.value)} />
+                  -<Input type="time" step={1800} className="h-8 w-28" value={alle} onChange={(e) => setAlle(e.target.value)} /></span></label>}
               <label className="flex flex-col"><span className="text-xs text-muted-foreground">Colli</span>
                 <Input type="number" min={1} className="h-8 w-20" value={colli} onChange={(e) => setColli(Math.max(1, Number(e.target.value) || 1))} /></label>
               <label className="flex flex-col"><span className="text-xs text-muted-foreground">Peso totale kg</span>

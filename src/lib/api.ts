@@ -1036,6 +1036,9 @@ export interface ShipmentRequest {
   carrier?: 'UPS' | 'DHL' | 'GLS';
   operator?: string;
   pickup_date?: string | null;
+  /** fascia oraria del ritiro «HH:MM» (21/12/2026: anche GLS, tradotta nelle fasce che GLS accetta) */
+  pickup_ready?: string;
+  pickup_close?: string;
   book_pickup?: boolean;
   packages?: number;
   weight_kg?: number;

@@ -304,7 +304,18 @@ export function ShipmentsPanel({ sessionId, session, onSessioneAggiornata }: {
                     onChange={(e) => setForm({ ...form, pickup_date: e.target.value })} />
                 </label>
               )}
-              <span className="text-muted-foreground">({form.carrier === "GLS" ? "fasce GLS 9-13 e 14-18" : "9:00-18:00"}, lun-ven)</span>
+              {form.book_pickup && (
+                <label className="flex items-center gap-1">
+                  {/* 21/12/2026: fascia del ritiro (es. cliente solo il pomeriggio): arriva a UPS e a GLS */}
+                  dalle
+                  <Input type="time" step={1800} className="h-8 w-28" value={form.pickup_ready || "09:00"}
+                    onChange={(e) => setForm({ ...form, pickup_ready: e.target.value })} />
+                  alle
+                  <Input type="time" step={1800} className="h-8 w-28" value={form.pickup_close || "18:00"}
+                    onChange={(e) => setForm({ ...form, pickup_close: e.target.value })} />
+                </label>
+              )}
+              <span className="text-muted-foreground">(lun-ven{form.carrier === "GLS" ? "; GLS: solo pomeriggio = nota all'autista, ritiro in giornata solo prima delle 12" : ""})</span>
               {form.carrier === "GLS" && <span className="text-muted-foreground w-full">GLS: il cliente non stampa nulla, l&apos;autista porta la lettera di vettura. In prova si crea solo un&apos;etichetta di test, nessun ritiro.</span>}
             </div>
           )}
