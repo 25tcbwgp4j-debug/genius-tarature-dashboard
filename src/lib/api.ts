@@ -307,6 +307,14 @@ export type StatoScansioneRapporti = {
   invio_email_attivo: boolean;
 };
 
+// === RAPPORTI INTESTATI AL CLIENTE FINALE (22/12/2026, migr. 261) ===
+export type StatoDestinatarioRapporti = {
+  richiesto: boolean;            // il cliente che paga vuole i rapporti intestati al suo cliente finale
+  impostato: boolean;            // «destinatario diverso» attivo e nome del destinatario compilato
+  nome_destinatario: string | null;
+  note: string | null;
+};
+
 /** Segna (fatta=true) o annulla (fatta=false) «Scansione fatta» sulla sessione. */
 export async function segnaScansioneRapporti(id: string, fatta: boolean, operatore?: string): Promise<StatoScansioneRapporti> {
   return fetchAPI(`/api/sessions/${id}/scansione-rapporti`, {
@@ -334,8 +342,13 @@ export async function deleteInstrument(id: string, sessionId?: string) {
   return fetchAPI(`/api/instruments/${id}${qs}`, { method: 'DELETE' });
 }
 
-export async function generateRdts(sessionId: string) {
-  return fetchAPI(`/api/sessions/${sessionId}/generate-rdts`, { method: 'POST' });
+/** ignoraDestinatario (22/12/2026, migr. 261): l'operatore sceglie di generare i rapporti intestati al cliente anche se
+ *  il cliente li vuole intestati al suo cliente finale (senza, il backend risponde 409 code «manca_destinatario_rapporti»). */
+export async function generateRdts(sessionId: string, ignoraDestinatario = false) {
+  return fetchAPI(`/api/sessions/${sessionId}/generate-rdts`, {
+    method: 'POST',
+    body: JSON.stringify({ ignora_destinatario: ignoraDestinatario }),
+  });
 }
 
 export async function addInstrument(data: {

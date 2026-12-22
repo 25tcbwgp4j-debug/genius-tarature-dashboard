@@ -486,6 +486,19 @@ export default function ClientiPage() {
                           onChange={(e) => setEditData({ ...editData, scansione_rapporti_note: e.target.value })} />
                       </div>
                     </div>
+                    {/* Rapporti intestati al cliente finale del cliente (22/12/2026, migr. 261): fattura sempre al cliente */}
+                    <div className="grid grid-cols-1 gap-2 rounded-md border border-red-200 bg-red-50/50 p-2">
+                      <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-red-900">
+                        <input type="checkbox" className="size-4" checked={!!editData?.rapporti_destinatario_terzo}
+                          onChange={(e) => setEditData({ ...editData, rapporti_destinatario_terzo: e.target.checked })} />
+                        🏷️ Rapporti intestati al cliente finale (chiedere sempre il destinatario)
+                      </label>
+                      <div>
+                        <label className="text-xs text-gray-500">Nota (es. clienti finali abituali)</label>
+                        <Input value={editData?.rapporti_destinatario_note || ""} className="h-8 text-sm"
+                          onChange={(e) => setEditData({ ...editData, rapporti_destinatario_note: e.target.value })} />
+                      </div>
+                    </div>
                     <div className="flex gap-2 justify-end">
                       <Button variant="outline" size="sm" onClick={cancelEdit}>
                         <X className="w-4 h-4 mr-1" /> Annulla
@@ -506,6 +519,12 @@ export default function ClientiPage() {
                           <Badge className="bg-fuchsia-100 text-fuchsia-800 border-fuchsia-300 text-xs"
                             title={`PDF firmati a ${c.scansione_rapporti_email || c.email || "—"}${c.scansione_rapporti_note ? " · " + c.scansione_rapporti_note : ""}`}>
                             📄 Vuole la scansione dei rapporti
+                          </Badge>
+                        )}
+                        {c.rapporti_destinatario_terzo && (
+                          <Badge className="bg-red-100 text-red-800 border-red-300 text-xs"
+                            title={`Rapporti intestati al cliente finale${c.rapporti_destinatario_note ? " · " + c.rapporti_destinatario_note : ""}`}>
+                            🏷️ Rapporti al cliente finale
                           </Badge>
                         )}
                         {c.do_not_contact && (

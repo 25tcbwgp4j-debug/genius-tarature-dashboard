@@ -76,6 +76,7 @@ import { DelegaRitiro } from "./DelegaRitiro";
 import { TrattativaMepa } from "./TrattativaMepa";
 import { AssistenzaSessione } from "./AssistenzaSessione";
 import { AvvisoScansioneModal, PromemoriaScansione } from "./ScansioneRapporti";
+import { ID_RIQUADRO_DESTINATARIO, PromemoriaDestinatario } from "./DestinatarioRapporti";
 import { StampaRapportiDialog, type RapportoDaStampare } from "./StampaRapporti";
 import type { StatoScansioneRapporti } from "@/lib/api";
 import { NOMI_OPERATORI, OPERATORI_TARATURE, useOperatore, type Operatore } from "@/components/Operatore";
@@ -848,6 +849,8 @@ export default function SessionDetail() {
         {/* Scansione dei rapporti firmati richiesta dal cliente/destinatario: promemoria finché non è fatta (08/10/2026) */}
         <PromemoriaScansione sessionId={sessionId} stato={scansione} operatore={opNota !== "operatore non scelto" ? opNota : undefined}
           onAggiornato={loadSession} />
+        {/* Rapporti intestati al cliente finale del cliente (22/12/2026, migr. 261): rosso se manca il destinatario */}
+        <PromemoriaDestinatario stato={session.destinatario_rapporti} />
         {/* ATTESA STRUMENTI (01/10/2026): la sessione esiste già, il cliente deve ancora portare gli strumenti.
             Nessuna notifica al cliente finché non si preme «Strumenti arrivati». */}
         {session.status === "attesa_strumenti" && (
@@ -1099,13 +1102,16 @@ export default function SessionDetail() {
       {/* Cliente (chi paga): riepilogo anagrafico completo, dati mancanti per fatturare in rosso;
           dentro, il flag «Il destinatario del rapporto è diverso da chi paga» (07/10/2026) */}
       <ClienteCard sessionId={sessionId} customer={customer} onChanged={loadSession} termini={statoPag?.termini}>
-        <RecipientPanel
-          key={[session.recipient_different, session.recipient_customer_id, session.recipient_company_name].join("|")}
-          sessionId={sessionId}
-          session={session}
-          customer={customer}
-          onSaved={loadSession}
-        />
+        {/* id: il promemoria «Manca il destinatario» porta qui (22/12/2026) */}
+        <div id={ID_RIQUADRO_DESTINATARIO} className="scroll-mt-24">
+          <RecipientPanel
+            key={[session.recipient_different, session.recipient_customer_id, session.recipient_company_name].join("|")}
+            sessionId={sessionId}
+            session={session}
+            customer={customer}
+            onSaved={loadSession}
+          />
+        </div>
       </ClienteCard>
 
 

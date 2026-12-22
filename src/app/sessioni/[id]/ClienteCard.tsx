@@ -61,6 +61,11 @@ export function ClienteCard({ sessionId, customer, onChanged, termini, children 
       + (customer.scansione_rapporti_note ? ` · ${customer.scansione_rapporti_note}` : ""), false]);
   }
 
+  if (customer.rapporti_destinatario_terzo) {
+    righe.push(["Destinatario rapporti", "Rapporti intestati al cliente finale: chiedere sempre il destinatario"
+      + (customer.rapporti_destinatario_note ? ` · ${customer.rapporti_destinatario_note}` : ""), false]);
+  }
+
   return (
     <Card className="gap-0 p-3 sm:p-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -75,6 +80,12 @@ export function ClienteCard({ sessionId, customer, onChanged, termini, children 
             📄 Vuole la scansione dei rapporti
           </span>
         )}
+        {customer.rapporti_destinatario_terzo && (
+          <span className="rounded border border-red-400 bg-red-100 px-2 py-0.5 text-xs font-bold text-red-800"
+            title="Rapporti intestati al cliente finale del cliente; la fattura resta al cliente (22/12/2026)">
+            🏷️ Rapporti al cliente finale
+          </span>
+        )}
         <div className="grid w-full grid-cols-2 gap-1.5 sm:ml-auto sm:flex sm:w-auto sm:items-center [&>button]:min-w-0 [&>button]:px-2 [&>button]:text-xs">
           <EditCustomerDialog customer={customer} onSaved={onChanged} />
           <ChangeCustomerDialog sessionId={sessionId} currentCustomerId={customer.id} currentCustomerName={customer.company_name || ""} onChanged={onChanged} />
@@ -85,7 +96,7 @@ export function ClienteCard({ sessionId, customer, onChanged, termini, children 
       {/* Riepilogo anagrafico: sempre visibile, compatto (2 colonne su telefono, 4 su iMac) */}
       <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 border-t pt-3 text-sm sm:grid-cols-3 lg:grid-cols-4">
         {righe.map(([k, v, rosso, testo]) => (
-          <div key={k} className={`min-w-0 ${k === "Indirizzo" || k === "Pagamento" || k === "Scansione rapporti" ? "col-span-2" : ""}`}>
+          <div key={k} className={`min-w-0 ${k === "Indirizzo" || k === "Pagamento" || k === "Scansione rapporti" || k === "Destinatario rapporti" ? "col-span-2" : ""}`}>
             <dt className={`text-[11px] uppercase tracking-wide ${rosso ? "font-semibold text-red-600" : "text-gray-500"}`}>{k}</dt>
             <dd className={`break-words ${rosso ? "font-semibold text-red-700" : v ? "text-gray-900" : "text-gray-400"}`}>
               {rosso && !v ? testo : rosso && v ? <>{v} <span className="text-xs">({testo})</span></> : v || "—"}

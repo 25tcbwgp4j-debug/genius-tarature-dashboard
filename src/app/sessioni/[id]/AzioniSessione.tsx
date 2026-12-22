@@ -8,6 +8,7 @@
 // l'operazione (Christian/Dumy); riga 2 GENERA RAPPORTI | STRUMENTI RICONSEGNATI; poi il blocco unico
 // Pro forma · fattura · pagamento (BloccoProforma). Il riquadro «Pagamento» separato non c'è più.
 
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { FileOutput, Loader2, Mail, MessageCircle, PackageCheck } from "lucide-react";
@@ -95,6 +96,8 @@ export function AzioniSessione({ sessionId, session, instruments, actionLoading,
   previewLoading, apriAnteprimaProforma, apriDialogProforma, pfDoc, controllaRegistrazione = (_a, poi) => poi(),
   controllaScansione = (_a, poi) => poi(), currentStep, statoPag, onRicarica }: Props) {
   const occupato = actionLoading !== null;
+  // messaggio del 409 «manca il destinatario dei rapporti» (22/12/2026, migr. 261): resta in vista con la scelta esplicita
+  const [bloccoDestinatario, setBloccoDestinatario] = useState<string | null>(null);
   // chi sta facendo l'operazione: sulla pagina sessione solo Christian (CHR) o Dumy (DUMY), ricordato sul dispositivo
   const [opDispositivo, setOperatore] = useOperatore();
   const operatore = (OPERATORI_TARATURE as readonly Operatore[]).includes(opDispositivo as Operatore) ? (opDispositivo as Operatore) : "";
@@ -183,7 +186,18 @@ export function AzioniSessione({ sessionId, session, instruments, actionLoading,
             controllaScansione("generare i rapporti di taratura", () =>
               controllaRegistrazione("generare i rapporti di taratura", () => handleAction("rdts", async () => {
                 if (session.operator !== operatore) await updateSession(sessionId, { operator: operatore });
-                return generateRdts(sessionId);
+                setBloccoDestinatario(null);
+                try {
+                  return await generateRdts(sessionId);
+                } catch (e) {
+                  // 22/12/2026 (migr. 261): il cliente vuole i rapporti intestati al suo cliente finale e manca il destinatario
+                  const err = e as { status?: number; detail?: { code?: string; message?: string } };
+                  if (err.status === 409 && err.detail?.code === "manca_destinatario_rapporti") {
+                    setBloccoDestinatario(err.detail.message || "Manca il destinatario dei rapporti");
+                    throw new Error(err.detail.message || "Manca il destinatario dei rapporti");
+                  }
+                  throw e;
+                }
               }, `Rapporti di taratura generati (${NOMI_OPERATORI[operatore] || operatore})!`)));
           }}>
           {actionLoading === "rdts" ? <Loader2 className="size-4 animate-spin" /> : <FileOutput className="size-4" />} GENERA RAPPORTI
@@ -205,6 +219,26 @@ export function AzioniSessione({ sessionId, session, instruments, actionLoading,
           {session.delivered_at ? <span className="font-normal opacity-90">· ✓ {breve(session.delivered_at)}</span> : null}
         </Button>
       </div>
+
+      {/* 22/12/2026 (migr. 261): generazione fermata perché manca il destinatario finale → scelta esplicita */}
+      {bloccoDestinatario && (
+        <div className="mt-2 flex flex-col gap-2 rounded-lg border-2 border-red-600 bg-red-50 p-3 sm:flex-row sm:items-center">
+          <p className="flex-1 text-sm font-semibold text-red-900">⚠️ {bloccoDestinatario}</p>
+          <div className="flex shrink-0 gap-2">
+            <Button variant="outline" className="h-10" onClick={() => setBloccoDestinatario(null)}>Chiudi</Button>
+            <Button className="h-10 bg-red-700 text-white hover:bg-red-800" disabled={occupato}
+              onClick={() => {
+                if (!operatore) { toast.error("Scegli chi sta generando i rapporti: Christian o Dumy"); return; }
+                if (!confirm("Generare i rapporti intestati al CLIENTE (non al suo cliente finale)?")) return;
+                setBloccoDestinatario(null);
+                handleAction("rdts", () => generateRdts(sessionId, true),
+                  `Rapporti di taratura generati intestati al cliente (${NOMI_OPERATORI[operatore] || operatore})`);
+              }}>
+              Genera comunque intestati al cliente
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Poi il blocco unico pro forma + fattura + pagamento (con scontrino) */}
       <div className="mt-2">

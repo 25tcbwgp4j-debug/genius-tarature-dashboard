@@ -30,6 +30,8 @@ interface Props {
     scansione_rapporti?: boolean | null;
     scansione_rapporti_email?: string | null;
     scansione_rapporti_note?: string | null;
+    rapporti_destinatario_terzo?: boolean | null;
+    rapporti_destinatario_note?: string | null;
   };
   onSaved: () => void | Promise<void>;
   /** testo del pulsante (default «Modifica cliente») */
@@ -61,6 +63,8 @@ const FIELDS: Array<{ key: string; label: string; colSpan?: number }> = [
   // scansione dei rapporti firmati (08/10/2026, migr. 107): email vuota = email del cliente
   { key: "scansione_rapporti_email", label: "Email per i PDF scansionati (vuota = email cliente)", colSpan: 2 },
   { key: "scansione_rapporti_note", label: "Nota scansione rapporti", colSpan: 2 },
+  // rapporti intestati al cliente finale (22/12/2026, migr. 261)
+  { key: "rapporti_destinatario_note", label: "Nota destinatario rapporti (es. clienti finali abituali)", colSpan: 4 },
 ];
 
 export function EditCustomerDialog({ customer, onSaved, etichetta = "Modifica cliente", className = "", mancanti = [] }: Props) {
@@ -68,6 +72,7 @@ export function EditCustomerDialog({ customer, onSaved, etichetta = "Modifica cl
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
   const [scansione, setScansione] = useState(false);
+  const [destTerzo, setDestTerzo] = useState(false);
 
   const handleOpen = () => {
     // Inizializza il form con i valori attuali del cliente
@@ -78,6 +83,7 @@ export function EditCustomerDialog({ customer, onSaved, etichetta = "Modifica cl
     }
     setForm(init);
     setScansione(!!customer.scansione_rapporti);
+    setDestTerzo(!!customer.rapporti_destinatario_terzo);
     setOpen(true);
   };
 
@@ -104,6 +110,7 @@ export function EditCustomerDialog({ customer, onSaved, etichetta = "Modifica cl
         }
       }
       if (scansione !== !!customer.scansione_rapporti) updates.scansione_rapporti = scansione;
+      if (destTerzo !== !!customer.rapporti_destinatario_terzo) updates.rapporti_destinatario_terzo = destTerzo;
       if (Object.keys(updates).length === 0) {
         toast.info("Nessuna modifica rilevata");
         setOpen(false);
@@ -150,6 +157,11 @@ export function EditCustomerDialog({ customer, onSaved, etichetta = "Modifica cl
               ? "border-fuchsia-400 bg-fuchsia-50 font-semibold text-fuchsia-900" : "border-gray-200 text-gray-700"}`}>
               <input type="checkbox" className="size-4" checked={scansione} onChange={(e) => setScansione(e.target.checked)} />
               📄 Scansione rapporti richiesta (inviare i PDF firmati via email prima di graffettarli e consegnarli)
+            </label>
+            <label className={`flex cursor-pointer items-center gap-2 rounded-md border p-2 text-sm ${destTerzo
+              ? "border-red-400 bg-red-50 font-semibold text-red-900" : "border-gray-200 text-gray-700"}`}>
+              <input type="checkbox" className="size-4" checked={destTerzo} onChange={(e) => setDestTerzo(e.target.checked)} />
+              🏷️ Rapporti intestati al cliente finale (chiedere sempre il destinatario) — la fattura resta a questo cliente
             </label>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {FIELDS.map((f) => {
