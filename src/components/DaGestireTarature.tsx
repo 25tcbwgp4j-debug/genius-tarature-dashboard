@@ -26,7 +26,7 @@ export function DaGestireTarature() {
 
   // 403 = utente senza accesso: il riquadro non compare. 31/12/2026 (S-51): letto col riepilogo condiviso
   const carica = useCallback(() => { void aggiornaRiepilogo("tarature"); }, []);
-  useEffect(() => iscriviRiepilogo("tarature", (d) => { if (d) setDati(d as TaratureDaGestire); }), []);
+  useEffect(() => iscriviRiepilogo("tarature", (d) => setDati((d as TaratureDaGestire | null) || null)), []);
 
   if (!dati) return null;
   const avvisiSkill = dati.avvisi_skill || [];

@@ -1,7 +1,7 @@
 "use client";
 
 // GENIUS LAB GESTIONALE (02/10/2026): due attività sulla stessa P.IVA, TARATURE e APPLE.
-// Il selettore in alto (sidebar) vale per la postazione: è ricordato nel browser (localStorage) e mandato al
+// Il selettore in alto (sidebar) vale per la scheda del browser (sessionStorage; localStorage = partenza delle schede nuove) e va al
 // backend su ogni chiamata come header X-Attivita (lib/api.ts), così i nuovi documenti nascono con l'attività
 // giusta. Fatturazione e numerazione restano uniche: l'attività è solo un'indicazione (badge, filtro, PDF).
 
@@ -31,15 +31,15 @@ export function useAttivita() {
 const ascoltatori = new Set<() => void>();
 function iscriviti(f: () => void) {
   ascoltatori.add(f);
-  const suStorage = (e: StorageEvent) => { if (e.key === CHIAVE) f(); };   // altre schede della stessa postazione
-  window.addEventListener("storage", suStorage);
-  return () => { ascoltatori.delete(f); window.removeEventListener("storage", suStorage); };
+  // 31/12/2026: niente ascolto delle altre schede, ognuna ha la sua attività (vedi lib/attivita.ts)
+  return () => { ascoltatori.delete(f); };
 }
 
 export function AttivitaProvider({ children }: { children: React.ReactNode }) {
   const attivita = useSyncExternalStore(iscriviti, attivitaSalvata, () => "apple" as Attivita);
   const setAttivita = useCallback((a: Attivita) => {
     try {
+      window.sessionStorage.setItem(CHIAVE, a);
       window.localStorage.setItem(CHIAVE, a);
     } catch {
       /* navigazione privata: non si ricorda */

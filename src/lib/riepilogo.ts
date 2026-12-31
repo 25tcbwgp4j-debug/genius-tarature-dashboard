@@ -30,6 +30,14 @@ let timer: ReturnType<typeof setInterval> | null = null;
 let inCorso: Promise<void> | null = null;
 const inAttesa = new Set<VoceRiepilogo>();
 let attesaProgrammata = false;
+let sessione = 0;
+
+/** Uscita o cambio utente (pagine pubbliche): si dimentica tutto; le risposte ancora in viaggio si scartano. */
+export function azzeraRiepilogo(): void {
+  sessione += 1;
+  ultimi.clear(); chiesti.clear(); inAttesa.clear();
+  inCorso = null;
+}
 
 function giro(voci?: VoceRiepilogo[], forza = false, soglia: (v: VoceRiepilogo) => number = fresco): Promise<void> {
   if (!puoAggiornare() && !forza) return Promise.resolve();
@@ -38,14 +46,22 @@ function giro(voci?: VoceRiepilogo[], forza = false, soglia: (v: VoceRiepilogo) 
     && (forza || ora - (chiesti.get(v) || 0) >= soglia(v)));
   if (!daChiedere.length) return Promise.resolve();
   if (inCorso && !forza) return inCorso;
+  const mia = sessione;
   for (const v of daChiedere) chiesti.set(v, ora);
   const p = fetch(`/api/riepilogo?voci=${daChiedere.join(",")}`, { cache: "no-store", headers: { "X-Attivita": attivitaSalvata() } })
     .then(async (r) => {
+      if (mia !== sessione) return;
       if (r.status === 401) { window.location.href = "/login?error=session_expired"; return; }
       if (!r.ok) return;
       const corpo = (await r.json()) as Record<string, { status: number; dati: unknown }>;
+      if (mia !== sessione) return;
       for (const v of daChiedere) {
         const e = corpo[v];
+        // permesso tolto: il dato vecchio non resta a video
+        if (e && (e.status === 401 || e.status === 403)) {
+          if (ultimi.delete(v)) ascoltatori.get(v)?.forEach((cb) => cb(null));
+          continue;
+        }
         if (!e || e.status !== 200) continue;   // errore di una voce: resta il dato precedente, come prima
         ultimi.set(v, { dati: e.dati });
         ascoltatori.get(v)?.forEach((cb) => cb(e.dati));

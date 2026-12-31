@@ -28,3 +28,39 @@ test("un minuto di pagina ferma: al massimo 3 chiamate, le voci brevi ogni 20 s 
   expect(chieste[2]).toEqual(["dopo_bonifici", "dopo_documenti"]);
   expect(chieste[3]).toHaveLength(8);
 });
+
+test("uscita e permesso tolto: i dati dell'utente precedente non restano", async () => {
+  let stato = 200;
+  vi.stubGlobal("fetch", async () => ({ ok: true, status: 200, json: async () => ({ bonifici: { status: stato, dati: { n: 5 } } }) }));
+  const { iscriviRiepilogo, aggiornaRiepilogo, azzeraRiepilogo } = await import("@/lib/riepilogo");
+  const visti: unknown[] = [];
+  const via = iscriviRiepilogo("bonifici", (d) => visti.push(d));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(visti).toEqual([{ n: 5 }]);
+  stato = 403;
+  await aggiornaRiepilogo("bonifici");
+  expect(visti.at(-1)).toBeNull();
+  stato = 200;
+  const inViaggio = aggiornaRiepilogo("bonifici");
+  azzeraRiepilogo();
+  await inViaggio;
+  expect(visti).toHaveLength(2);
+  via();
+  const dopo: unknown[] = [];
+  iscriviRiepilogo("bonifici", (d) => dopo.push(d))();
+  expect(dopo).toEqual([]);
+});
+
+test("attività: ogni scheda del browser ha la sua, le nuove partono dall'ultima scelta", async () => {
+  const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); } }; };
+  const locale = mem();
+  const { attivitaSalvata, CHIAVE_ATTIVITA } = await import("@/lib/attivita");
+  locale.setItem(CHIAVE_ATTIVITA, "tarature");
+  const a = { localStorage: locale, sessionStorage: mem() };
+  vi.stubGlobal("window", a);
+  expect(attivitaSalvata()).toBe("tarature");
+  locale.setItem(CHIAVE_ATTIVITA, "apple");           // un'altra scheda passa ad Apple
+  expect(attivitaSalvata()).toBe("tarature");
+  vi.stubGlobal("window", { localStorage: locale, sessionStorage: mem() });
+  expect(attivitaSalvata()).toBe("apple");
+});

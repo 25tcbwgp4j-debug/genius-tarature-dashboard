@@ -8,7 +8,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { autIo, type Permessi } from "@/lib/api";
-import { aggiornaRiepilogo, iscriviRiepilogo } from "@/lib/riepilogo";
+import { aggiornaRiepilogo, azzeraRiepilogo, iscriviRiepilogo } from "@/lib/riepilogo";
 
 const PUBBLICHE = ["/login", "/forgot-password", "/reset-password"];
 
@@ -34,7 +34,7 @@ export function PermessiProvider({ children }: { children: React.ReactNode }) {
   const permessi = pubblica ? null : caricati;
 
   useEffect(() => {
-    if (pubblica) { daRileggere.current = true; return; }
+    if (pubblica) { daRileggere.current = true; azzeraRiepilogo(); return; }
     if (!daRileggere.current) return;
     let annullato = false;
     // se fallisce (backend in avvio) si riprova al prossimo cambio pagina
