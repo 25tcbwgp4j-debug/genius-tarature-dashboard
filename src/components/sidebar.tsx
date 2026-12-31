@@ -49,7 +49,6 @@ import {
   Pin,
 } from "lucide-react";
 import { logout } from "@/app/login/actions";
-import { getStats } from "@/lib/chat-api";
 import { useTheme } from "@/components/theme-provider";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
 import { usePermessi } from "@/components/permessi";
@@ -221,20 +220,8 @@ export function Sidebar() {
     // messaggi non letti della chat. 05/12/2026 (revisione): dal 28/10/2026 la chat è di tutti (non più solo del
     // titolare), ma il contatore restava caricato solo per l'amministratore: l'operatore non vedeva mai il numero.
     if (pathname === "/login" || pathname.startsWith("/login/")) return;
-    let cancelled = false;
-    const fetchCount = () => {
-      getStats()
-        .then((r) => {
-          if (!cancelled) setUnread(r.unread_count || 0);
-        })
-        .catch(() => undefined);
-    };
-    fetchCount();
-    const id = setInterval(() => { if (!document.hidden) fetchCount(); }, 30_000);   // 15/11/2026 (B-34): niente a scheda nascosta
-    return () => {
-      cancelled = true;
-      clearInterval(id);
-    };
+    // 31/12/2026 (S-51): col riepilogo condiviso (prima una chiamata a parte ogni 30 s)
+    return iscriviRiepilogo("chat", (d) => setUnread((d as { unread_count?: number } | null)?.unread_count || 0));
   }, [pathname]);
 
   // 15/11/2026 (piano 2.12): voce attiva (calcolata una volta) → aria-current, portata in vista all'apertura del menu

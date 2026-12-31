@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { getAutomationDailyLog, dispatchEmailNow } from "@/lib/api";
+import { puoAggiornare } from "@/lib/polling";
 
 interface DayLog {
   date: string;
@@ -97,7 +98,7 @@ export default function AutomazioniPage() {
 
   useEffect(() => {
     fetchData();
-    const id = setInterval(fetchData, 60000);
+    const id = setInterval(() => { if (puoAggiornare()) fetchData(); }, 60000);
     return () => clearInterval(id);
   }, [fetchData]);
 

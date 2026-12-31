@@ -81,6 +81,7 @@ import { StampaRapportiDialog, type RapportoDaStampare } from "./StampaRapporti"
 import type { StatoScansioneRapporti } from "@/lib/api";
 import { NOMI_OPERATORI, OPERATORI_TARATURE, useOperatore, type Operatore } from "@/components/Operatore";
 import { eProvvisoria } from "@/lib/numeroSessione";
+import { puoAggiornare } from "@/lib/polling";
 
 interface InstrumentType {
   id: string;
@@ -448,7 +449,7 @@ export default function SessionDetail() {
     let vivo = true;
     const leggi = () => stampaStato().then((r) => vivo && setAgenteStampa(!!r.agente_attivo)).catch(() => vivo && setAgenteStampa(null));
     leggi();
-    const t = setInterval(leggi, 60000);
+    const t = setInterval(() => { if (puoAggiornare()) leggi(); }, 60000);
     return () => { vivo = false; clearInterval(t); };
   }, []);
 

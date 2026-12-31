@@ -7,7 +7,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { autElenco, autIo, type Permessi } from "@/lib/api";
+import { autIo, type Permessi } from "@/lib/api";
+import { aggiornaRiepilogo, iscriviRiepilogo } from "@/lib/riepilogo";
 
 const PUBBLICHE = ["/login", "/forgot-password", "/reset-password"];
 
@@ -44,15 +45,14 @@ export function PermessiProvider({ children }: { children: React.ReactNode }) {
   const admin = !!permessi?.admin;
   const aggiornaInAttesa = useCallback(() => {
     if (!admin) return;
-    autElenco("in_attesa").then((l) => setNInAttesa(l.length)).catch(() => undefined);
+    void aggiornaRiepilogo("autorizzazioni");
   }, [admin]);
 
   useEffect(() => {
     if (!admin) return;
-    aggiornaInAttesa();
-    const t = setInterval(() => { if (!document.hidden) aggiornaInAttesa(); }, 30_000);
-    return () => clearInterval(t);
-  }, [admin, aggiornaInAttesa]);
+    // 31/12/2026 (S-51): il numero arriva col riepilogo condiviso, non più con una chiamata a parte ogni 30 s
+    return iscriviRiepilogo("autorizzazioni", (d) => setNInAttesa(Array.isArray(d) ? d.length : 0));
+  }, [admin]);
 
   return (
     <PermessiCtx.Provider value={{ permessi, admin, caricato: !!permessi, nInAttesa: admin ? nInAttesa : 0, aggiornaInAttesa }}>

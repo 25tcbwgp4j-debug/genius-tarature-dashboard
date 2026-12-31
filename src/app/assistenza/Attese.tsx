@@ -13,6 +13,7 @@ import { Hourglass, MessageCircle } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { assElenco, assStaffConversazioni, dataOra, type SchedaBreve, type StaffConv } from "@/lib/assistenza";
 import { senzaIdWhatsApp, telefonoLeggibile } from "@/lib/formato";
+import { puoAggiornare } from "@/lib/polling";
 
 const ORA = 3600_000;
 const GIORNO = 24 * ORA;
@@ -34,7 +35,7 @@ export function AspettanoRisposta() {
       }).sort((a, b) => String(a.ultimo.inviato_il).localeCompare(String(b.ultimo.inviato_il))));
     }).catch(() => { if (vivo) setLista([]); });
     carica();
-    const t = setInterval(carica, 5 * 60_000);
+    const t = setInterval(() => { if (puoAggiornare()) carica(); }, 5 * 60_000);
     return () => { vivo = false; clearInterval(t); };
   }, []);
   if (!lista?.length) return null;

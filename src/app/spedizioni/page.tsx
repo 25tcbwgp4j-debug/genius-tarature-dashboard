@@ -19,7 +19,7 @@ import { BadgeAttivita, FiltroAttivita, SceltaAttivita, useAttivita, type Attivi
 import { SceltaOperatore, useOperatore, chiediOperatore } from "@/components/Operatore";
 import { toastErrore } from "@/lib/errori";
 import {
-  spedAnteprimaLibera, spedCreaLibera, spedElenco, spedPratiche, spedRubrica, spedStampaBanco, spedStato,
+  fetchAPI, spedAnteprimaLibera, spedCreaLibera, spedElenco, spedPratiche, spedRubrica, spedStampaBanco, spedStato,
   previewShipment, createShipment, cancelShipment, getShipmentLabelUrl,
   type SpedIndirizzo, type SpedPratica, type SpedRiga, type SpedRubrica, type SpedStato, type SpedTipo,
 } from "@/lib/api";
@@ -92,9 +92,49 @@ function Spedizioni() {
         <h1 className="text-2xl font-bold">Spedizioni</h1>
         <span className="text-sm text-muted-foreground">UPS, DHL e GLS · Tarature e Apple · una società</span>
       </div>
+      <RitiroGls versione={versione} />
       <SituazionePacchi versione={versione} />
       {stato && <NuovaSpedizione stato={stato} onFatta={() => setVersione((v) => v + 1)} />}
       <Elenco versione={versione} vedeSchede={!!stato?.vede_assistenza} />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+type GlsOggi = { giorno: string; passa: boolean; colli: number; esterno: boolean; disdetto: boolean };
+/** 31/12/2026 (C-81): alle 12:45, se il gestionale non vede colli GLS, si scrive a GLS di non passare. Un pacco eBay o fatto
+ *  dal sito GLS il gestionale non lo conosce: chi è al banco lo segna qui e l'autista passa lo stesso. */
+function RitiroGls({ versione }: { versione: number }) {
+  const [s, setS] = useState<GlsOggi | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [operatore, setOperatore] = useOperatore();
+  useEffect(() => { fetchAPI("/api/spedizioni/gls-oggi", {}, false).then(setS).catch(() => undefined); }, [versione]);
+  if (!s?.passa) return null;
+  async function segna(presente: boolean) {
+    if (!operatore) { chiediOperatore(); return; }
+    setBusy(true);
+    try {
+      setS(await fetchAPI("/api/spedizioni/gls-collo-esterno", { method: "POST", body: JSON.stringify({ presente, operatore }) }));
+      toast.success(presente ? "Segnato: oggi l'autista GLS passa" : "Tolto: decide il gestionale in base ai colli registrati");
+    } catch (e) { toastErrore(e); } finally { setBusy(false); }
+  }
+  const testo = s.disdetto ? "GLS è stata avvisata che oggi non ci sono colli: l'autista non passa."
+    : s.colli ? `Oggi l'autista GLS passa: ${s.colli} ${s.colli === 1 ? "collo registrato" : "colli registrati"} nel gestionale.`
+    : s.esterno ? "Oggi l'autista GLS passa: segnato un collo fatto fuori dal gestionale."
+    : "Nessun collo GLS registrato: alle 12:45 si scrive a GLS di non passare.";
+  return (
+    <div className={`flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm ${s.colli || s.esterno ? "border-muted bg-muted/30"
+      : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"}`}>
+      <Truck className="size-4" />
+      <span>{testo}</span>
+      {!s.disdetto && !s.colli && (
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {!s.esterno && <SceltaOperatore value={operatore} onChange={setOperatore} />}
+          <Button size="sm" variant={s.esterno ? "outline" : "default"} disabled={busy} onClick={() => segna(!s.esterno)}>
+            {s.esterno ? "Il collo non c'è più" : "Oggi c'è un collo GLS"}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

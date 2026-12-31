@@ -252,14 +252,23 @@ export default function CassaPage() {
   // 14/12/2026 (lotto 3 punto 7): se l'elenco non si legge si dice «non caricato» (prima compariva «Nessuno scontrino oggi»
   // e si rischiava di ribattere uno scontrino già emesso)
   const [erroreLista, setErroreLista] = useState("");
-  const ricarica = useCallback(() => {
+  const cassaLetta = useRef(0);
+  const ricarica = useCallback((automatica = false) => {
     cassaScontrini(giornoLista, filtroAtt).then((r) => { setOggi(r); setErroreLista(""); })
       .catch((e: Error) => setErroreLista(e?.message || "errore di rete"));
-    // gli scontrini finiscono nella cassa del giorno: se è già chiusa lo dico subito
+    // gli scontrini finiscono nella cassa del giorno: se è già chiusa lo dico subito (nel giro automatico al massimo una volta al minuto)
+    if (automatica && Date.now() - cassaLetta.current < 58_000) return;
+    cassaLetta.current = Date.now();
     cassaGiornata(oggiRoma()).then((r) => setCassaChiusa(r.giornata.stato === "chiusa")).catch(() => undefined);
   }, [giornoLista, filtroAtt]);
-  // 14/12/2026 (punto D): l'elenco scontrini si rilegge ogni 10 s, ma non mentre si scrive o con un dialogo aperto
-  useEffect(() => { ricarica(); const t = setInterval(() => { if (puoAggiornareSenzaDisturbo()) ricarica(); }, 10000); return () => clearInterval(t); }, [ricarica]);
+  // 14/12/2026 (punto D): l'elenco scontrini si rilegge da solo, ma non mentre si scrive o con un dialogo aperto.
+  // 31/12/2026 (S-51): ogni 10 s solo finché uno scontrino aspetta il registratore, altrimenti ogni 30 s
+  const inStampa = !!oggi?.scontrini.some((x) => ["da_stampare", "in_stampa"].includes(x.stato) || x.annulla_e_fattura?.stato === "in_attesa");
+  useEffect(() => { ricarica(); }, [ricarica]);
+  useEffect(() => {
+    const t = setInterval(() => { if (puoAggiornareSenzaDisturbo()) ricarica(true); }, inStampa ? 10_000 : 30_000);
+    return () => clearInterval(t);
+  }, [ricarica, inStampa]);
   useEffect(() => {
     if (q.trim().length < 2) { setTrovati([]); return; }
     const t = setTimeout(() => magProdotti(q.trim(), false, 12).then((r) => setTrovati(r.prodotti || [])).catch(() => undefined), 250);
@@ -608,7 +617,7 @@ export default function CassaPage() {
             })}
             {erroreLista && <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border border-red-400 bg-red-50 p-2 text-sm text-red-900 dark:bg-red-950/40 dark:text-red-100">
               <span className="min-w-0 flex-1">Elenco scontrini NON caricato ({erroreLista}): prima di ribattere uno scontrino ricarica l&apos;elenco.</span>
-              <Button size="xs" variant="outline" onClick={ricarica}><RotateCcw /> Riprova</Button></div>}
+              <Button size="xs" variant="outline" onClick={() => ricarica()}><RotateCcw /> Riprova</Button></div>}
             {!erroreLista && !oggi?.scontrini.length && <div className="py-4 text-center text-sm text-muted-foreground">Nessuno scontrino {giornoLista === oggiRoma() ? "oggi" : "in questo giorno"}</div>}
           </div>
         </Card>

@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { usePermessi } from "@/components/permessi";
 import { toastErrore } from "@/lib/errori";
 import { autApprova, autElenco, autRifiuta, TIPI_AUTORIZZAZIONE, type Autorizzazione } from "@/lib/api";
+import { puoAggiornare } from "@/lib/polling";
 
 const STATI: Record<string, { l: string; c: string }> = {
   in_attesa: { l: "in attesa", c: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200" },
@@ -58,7 +59,7 @@ export default function AutorizzazioniPage() {
   }, [aggiornaInAttesa]);
   useEffect(() => {
     carica();
-    const t = setInterval(() => { if (!document.hidden) carica(); }, 30_000);
+    const t = setInterval(() => { if (puoAggiornare()) carica(); }, 30_000);
     return () => clearInterval(t);
   }, [carica]);
 

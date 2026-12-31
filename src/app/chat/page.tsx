@@ -8,6 +8,7 @@ import { AnalyticsWidget } from "./_components/AnalyticsWidget";
 import { CommandPalette, type Command } from "./_components/CommandPalette";
 import { BroadcastWizard } from "./_components/BroadcastWizard";
 import { ultimoMessaggio, usaChatApple } from "@/lib/chat-api";
+import { puoAggiornare } from "@/lib/polling";
 
 export default function ChatPage() {
   usaChatApple(false);   // la chat Apple usa la stessa libreria: qui sempre quella delle tarature
@@ -44,7 +45,7 @@ export default function ChatPage() {
       }
     };
     giro();
-    const t = setInterval(() => { if (!document.hidden) giro(); }, 5000);   // 15/11/2026 (B-34)
+    const t = setInterval(() => { if (puoAggiornare()) giro(); }, 5000);   // 15/11/2026 (B-34)
     return () => {
       fermo = true;
       clearInterval(t);
@@ -107,6 +108,7 @@ export default function ChatPage() {
 
       {selectedPhone ? (
         <ChatPanel
+          versione={refreshKey}
           key={selectedPhone}
           phone={selectedPhone}
           onClose={() => setSelectedPhone(null)}

@@ -14,7 +14,7 @@ import { SceltaOperatore, useOperatore, chiediOperatore } from "@/components/Ope
 import { fetchAPI, EVENTO_DOCUMENTO_EMESSO } from "@/lib/api";
 import { toastErrore } from "@/lib/errori";
 import { conferma } from "@/components/Conferma";
-import { puoAggiornare } from "@/lib/polling";
+import { aggiornaRiepilogo, iscriviRiepilogo } from "@/lib/riepilogo";
 import { euro as euroFmt } from "@/lib/formato";   // 14/12/2026 (lotto 3 punto 5): un solo formato euro
 
 export const EVENTO_DOPO_BONIFICO = "bonifici:dopo";
@@ -57,31 +57,32 @@ export function DopoBonifico() {
   const [busy, setBusy] = useState("");
   const [operatore, setOperatore] = useOperatore();
 
-  const ultimo = useRef(0);
   const appenaPagate = useRef<Record<string, number>>({});
-  const carica = useCallback((forza: boolean) => {
-    if (SENZA.includes(path)) return;
-    // 29/10/2026: al cambio pagina al massimo una richiesta al minuto (prima ogni navigazione chiamava il backend)
-    if (!forza && Date.now() - ultimo.current < 15 * 1000) return;   // 30/11/2026: 60 → 15 s
-    ultimo.current = Date.now();
+  const letti = useRef<{ b: Voce[]; d: Documento[] }>({ b: [], d: [] });
+  // 31/12/2026 (S-51): i due elenchi arrivano col riepilogo condiviso (una chiamata ogni 20 s per tutti gli avvisi)
+  const mostra = useCallback((forza: boolean) => {
+    const ora = Date.now();
     // 29/10/2026: anche le schede con fattura o scontrino EMESSI e non ancora consegnate («chiudo la scheda come…»)
-    Promise.all([
-      fetchAPI("/api/assistenza/dopo-bonifici?giorni=3", undefined, false).catch(() => ({ bonifici: [] })),
-      fetchAPI("/api/assistenza/dopo-documenti?giorni=3", undefined, false).catch(() => ({ schede: [] })),
-    ]).then(([b, d]: [{ bonifici: Voce[] }, { schede: Documento[] }]) => {
-      const ora = Date.now();
-      const schede = d.schede.filter((x) => !(ora - (appenaPagate.current[x.scheda_id] || 0) < GESTITA_DALLA_SCHEDA_MS));
-      setVoci(b.bonifici); setDocs(schede);
-      const n = b.bonifici.length + schede.length;
-      let rimandato = 0;
-      try { rimandato = Number(sessionStorage.getItem(RIMANDA) || 0); } catch { /* storage non disponibile */ }
-      if (n && (forza || Date.now() - rimandato > 30 * 60 * 1000)) setAperto(true);
-      if (!n) setAperto(false);
-    });
-  }, [path]);
+    const schede = letti.current.d.filter((x) => !(ora - (appenaPagate.current[x.scheda_id] || 0) < GESTITA_DALLA_SCHEDA_MS));
+    setVoci(letti.current.b); setDocs(schede);
+    const n = letti.current.b.length + schede.length;
+    let rimandato = 0;
+    try { rimandato = Number(sessionStorage.getItem(RIMANDA) || 0); } catch { /* storage non disponibile */ }
+    if (n && (forza || ora - rimandato > 30 * 60 * 1000)) setAperto(true);
+    if (!n) setAperto(false);
+  }, []);
+  const carica = useCallback((forza: boolean) => {
+    if (forza) void aggiornaRiepilogo("dopo_bonifici", "dopo_documenti").then(() => mostra(true));
+  }, [mostra]);
+  const senza = SENZA.includes(path);
+  useEffect(() => {
+    if (senza) return;
+    const vieB = iscriviRiepilogo("dopo_bonifici", (x) => { letti.current.b = (x as { bonifici?: Voce[] } | null)?.bonifici || []; mostra(false); });
+    const vieD = iscriviRiepilogo("dopo_documenti", (x) => { letti.current.d = (x as { schede?: Documento[] } | null)?.schede || []; mostra(false); });
+    return () => { vieB(); vieD(); };
+    // «path»: a ogni cambio pagina si ricontrolla (al massimo una richiesta ogni 15 s, vedi riepilogo.ts)
+  }, [senza, path, mostra]);
 
-  // a ogni cambio pagina si ricontrolla (es. fattura emessa in /fatturazione, scontrino dalla cassa)
-  useEffect(() => { carica(false); }, [carica]);
   useEffect(() => {
     const ev = () => carica(true);
     const pagata = (e: Event) => {
@@ -106,14 +107,6 @@ export function DopoBonifico() {
     // solo all'avvio e sugli eventi: non a ogni cambio pagina
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // 18/11/2026 (Christian, 63320/63200): prima si ricontrollava SOLO al cambio pagina (scontrino o fattura fatti restando
-  // sulla stessa pagina → la domanda arrivava minuti dopo o mai). Ora un controllo al minuto, con la regola unica dei polling
-  // (niente a scheda nascosta o di notte senza attività). «Più tardi» resta valido 30 minuti.
-  useEffect(() => {
-    const t = window.setInterval(() => { if (puoAggiornare()) carica(false); }, 20 * 1000);   // 30/11/2026: 61 → 20 s
-    return () => window.clearInterval(t);
-  }, [carica]);
-
   function rimanda() {
     try { sessionStorage.setItem(RIMANDA, String(Date.now())); } catch { /* storage non disponibile */ }
     setAperto(false);

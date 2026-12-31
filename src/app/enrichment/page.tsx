@@ -12,6 +12,7 @@ import {
   getEnrichmentStats, runEnrichmentProspects, runEnrichmentCustomers,
   getColdLeadsStats, runEnrichmentColdLeads,
 } from "@/lib/api";
+import { puoAggiornare } from "@/lib/polling";
 
 interface Counts {
   pending: number;
@@ -57,7 +58,7 @@ export default function EnrichmentPage() {
 
   useEffect(() => {
     fetchStats();
-    const id = setInterval(fetchStats, 30000);
+    const id = setInterval(() => { if (puoAggiornare()) fetchStats(); }, 60000);
     return () => clearInterval(id);
   }, [fetchStats]);
 

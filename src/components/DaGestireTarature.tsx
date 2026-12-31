@@ -14,10 +14,9 @@ import { Button } from "@/components/ui/button";
 import { SceltaOperatore, useOperatore } from "@/components/Operatore";
 import { AvvisiAutomatici } from "@/app/assistenza/AvvisiAutomatici";
 import { NotificaCard } from "@/app/assistenza/NotificheGestire";
-import { assAvvisiVistiTutti, assTaratureDaGestire, type TaratureDaGestire } from "@/lib/assistenza";
+import { assAvvisiVistiTutti, type TaratureDaGestire } from "@/lib/assistenza";
 import { toastErrore } from "@/lib/errori";
-
-const OGNI_MS = 60_000;
+import { aggiornaRiepilogo, iscriviRiepilogo } from "@/lib/riepilogo";
 
 export function DaGestireTarature() {
   const [dati, setDati] = useState<TaratureDaGestire | null>(null);
@@ -25,18 +24,9 @@ export function DaGestireTarature() {
   const [busy, setBusy] = useState(false);
   const [ridotto, setRidotto] = useState(false);
 
-  // 403 = utente senza accesso: il riquadro non compare
-  const carica = useCallback(() => { assTaratureDaGestire().then(setDati).catch(() => undefined); }, []);
-
-  // 15/11/2026 (consumi Vercel, DIGITALE-61): con la scheda nascosta niente chiamate; si ricarica quando torna visibile
-  useEffect(() => {
-    carica();
-    const t = setInterval(() => { if (!document.hidden) carica(); }, OGNI_MS);
-    const visibile = () => { if (!document.hidden) carica(); };
-    window.addEventListener("focus", carica);
-    document.addEventListener("visibilitychange", visibile);
-    return () => { clearInterval(t); window.removeEventListener("focus", carica); document.removeEventListener("visibilitychange", visibile); };
-  }, [carica]);
+  // 403 = utente senza accesso: il riquadro non compare. 31/12/2026 (S-51): letto col riepilogo condiviso
+  const carica = useCallback(() => { void aggiornaRiepilogo("tarature"); }, []);
+  useEffect(() => iscriviRiepilogo("tarature", (d) => { if (d) setDati(d as TaratureDaGestire); }), []);
 
   if (!dati) return null;
   const avvisiSkill = dati.avvisi_skill || [];

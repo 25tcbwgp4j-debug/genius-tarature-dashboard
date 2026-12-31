@@ -30,7 +30,7 @@ export function AggiornaVersione() {
         else setNuova(true);
       } catch { /* rete assente: si riprova al giro dopo */ }
     };
-    const t = setInterval(() => { if (puoAggiornare()) controlla(); }, 60_000);   // 15/11/2026 (B-34): niente a scheda nascosta
+    const t = setInterval(() => { if (puoAggiornare()) controlla(); }, 5 * 60_000);   // 31/12/2026 (S-51): 1 → 5 minuti; tornando sulla scheda si controlla subito
     const vis = () => { if (document.visibilityState === "visible") controlla(); };
     document.addEventListener("visibilitychange", vis);
     return () => { attiva = false; clearInterval(t); document.removeEventListener("visibilitychange", vis); };

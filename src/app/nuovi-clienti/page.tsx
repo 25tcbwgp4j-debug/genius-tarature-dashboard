@@ -12,6 +12,7 @@ import {
   moveProspectToCustomer, moveBatchProspectsToCustomers,
   getEmailQuota,
 } from "@/lib/api";
+import { puoAggiornare } from "@/lib/polling";
 
 interface Prospect {
   id: string;
@@ -69,7 +70,7 @@ export default function NuoviClientiPage() {
 
   useEffect(() => {
     fetchQuota();
-    const id = setInterval(fetchQuota, 60000); // refresh ogni minuto
+    const id = setInterval(() => { if (puoAggiornare()) fetchQuota(); }, 60000); // refresh ogni minuto
     return () => clearInterval(id);
   }, [fetchQuota]);
 

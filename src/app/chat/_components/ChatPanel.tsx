@@ -40,6 +40,7 @@ import { ScheduleSendModal } from "./ScheduleSendModal";
 import { SendRDTModal } from "./SendRDTModal";
 import { SendQuoteModal } from "./SendQuoteModal";
 import { SendTemplateModal } from "./SendTemplateModal";
+import { puoAggiornare } from "@/lib/polling";
 
 function groupByDay(messages: ChatMessage[]) {
   const groups: { label: string; items: ChatMessage[] }[] = [];
@@ -66,7 +67,10 @@ export function ChatPanel({
   operatorEmail,
   onClose,
   onChanged,
+  versione = 0,
 }: {
+  /** cambia quando arriva un messaggio nuovo (lo segnala la pagina): la conversazione si rilegge subito */
+  versione?: number;
   phone: string;
   operatorEmail?: string;
   onClose?: () => void;
@@ -150,8 +154,9 @@ export function ChatPanel({
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages.length, phone]);
 
+  const leggiOra = useRef<(() => Promise<void>) | null>(null);
   // Aggiornamento a polling (08/10/2026): sostituisce il realtime Supabase con la chiave anonima (policy
-  // wa_msg_anon_realtime eliminata). Ogni 5 s, solo con la pagina visibile, si rileggono i messaggi della
+  // wa_msg_anon_realtime eliminata). Con la pagina visibile si rileggono i messaggi della
   // conversazione dal backend autenticato: nuovi messaggi e cambi di stato (consegnato/letto).
   useEffect(() => {
     let fermo = false;
@@ -176,12 +181,15 @@ export function ChatPanel({
         // rete o sessione: si riprova al prossimo giro
       }
     };
-    const t = setInterval(() => { if (!document.hidden) giro(); }, 5000);   // 15/11/2026 (B-34)
+    leggiOra.current = giro;
+    // 31/12/2026 (S-51): i messaggi nuovi li segnala la pagina (`versione`); qui resta solo il giro per consegnato/letto
+    const t = setInterval(() => { if (puoAggiornare()) giro(); }, 30_000);
     return () => {
       fermo = true;
       clearInterval(t);
     };
   }, [phone, onChanged]);
+  useEffect(() => { if (versione) void leggiOra.current?.(); }, [versione]);
 
   const groups = useMemo(() => groupByDay(messages), [messages]);
 

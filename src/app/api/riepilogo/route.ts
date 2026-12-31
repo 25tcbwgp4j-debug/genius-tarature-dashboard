@@ -14,6 +14,12 @@ const VOCI_RIEPILOGO = {
   stripe: "/api/incassi/stripe/avvisi",
   richiamare: "/api/telefonate/da-richiamare",
   notifiche: "/api/assistenza/notifiche-gestire/conteggio",
+  // 31/12/2026 (S-51)
+  chat: "/api/chat/stats",
+  autorizzazioni: "/api/autorizzazioni?stato=in_attesa",
+  dopo_bonifici: "/api/assistenza/dopo-bonifici?giorni=3",
+  dopo_documenti: "/api/assistenza/dopo-documenti?giorni=3",
+  tarature: "/api/assistenza/tarature/da-gestire",
 } as const;
 type Voce = keyof typeof VOCI_RIEPILOGO;
 

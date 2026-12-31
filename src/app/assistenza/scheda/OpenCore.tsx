@@ -21,6 +21,7 @@ import { chiediOperatore } from "@/components/Operatore";
 import {
   assConfermaModello, assMacInLavorazione, assModifica, COLORE_CHIAVETTA, dataOra, type MacInLavorazione, type Scheda,
 } from "@/lib/assistenza";
+import { puoAggiornare } from "@/lib/polling";
 
 // ---------------------------------------------------------------------------
 // Stessa regola del server (assistenza_opencore.ha_opencore), per la NUOVA scheda che il server non ha ancora visto:
@@ -192,7 +193,7 @@ export function MacInLavorazioneRiquadro() {
     let vivo = true;
     const carica = () => assMacInLavorazione().then((r) => { if (vivo) setLista(r.schede || []); }).catch(() => { if (vivo) setLista([]); });
     carica();
-    const t = setInterval(carica, 5 * 60_000);
+    const t = setInterval(() => { if (puoAggiornare()) carica(); }, 5 * 60_000);
     return () => { vivo = false; clearInterval(t); };
   }, []);
   if (!lista?.length) return null;

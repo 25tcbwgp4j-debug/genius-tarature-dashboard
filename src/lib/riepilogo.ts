@@ -1,5 +1,7 @@
 "use client";
 
+// 31/12/2026 (S-51): anche messaggi non letti, autorizzazioni in attesa, pop-up «dopo il pagamento» e riquadro «da gestire»
+// delle tarature passano da qui: ogni voce ha il suo passo e chi scade nello stesso giro viaggia nella stessa chiamata.
 // RIEPILOGO AVVISI condiviso (15/11/2026, consumi Vercel DIGITALE-61 / B-34): un solo giro al minuto per tutti gli
 // avvisi della pagina (bonifici, Stripe, da richiamare, notifiche da gestire) con UNA chiamata a /api/riepilogo.
 // Niente chiamate con la scheda nascosta; al ritorno sulla scheda (o al focus) si aggiorna subito.
@@ -7,25 +9,36 @@
 import { attivitaSalvata } from "@/lib/attivita";
 import { puoAggiornare } from "@/lib/polling";   // 17/11/2026 DIGITALE-61: niente polling a scheda nascosta o di notte senza attività
 
-export type VoceRiepilogo = "bonifici" | "stripe" | "richiamare" | "notifiche";
+export type VoceRiepilogo = "bonifici" | "stripe" | "richiamare" | "notifiche" | "chat" | "autorizzazioni" | "dopo_bonifici" | "dopo_documenti" | "tarature";
 type Ascoltatore = (dati: unknown) => void;
 
+// il timer batte ogni 20 s; una voce parte solo quando è passato il SUO tempo
+const BATTITO_MS = 20_000;
 const OGNI_MS = 60_000;
+// «riconsegnato?» deve comparire presto (Christian 30/11/2026: da 61 a 20 s)
+const PASSO: Partial<Record<VoceRiepilogo, number>> = { dopo_bonifici: 20_000, dopo_documenti: 20_000 };
 const FRESCO_MS = 30_000;
+const FRESCO_BREVE_MS = 15_000;
+const fresco = (v: VoceRiepilogo) => (PASSO[v] ? FRESCO_BREVE_MS : FRESCO_MS);
+// 2 s di tolleranza: la risposta arriva un attimo dopo il battito
+const passo = (v: VoceRiepilogo) => (PASSO[v] || OGNI_MS) - 2_000;
 const ascoltatori = new Map<VoceRiepilogo, Set<Ascoltatore>>();
-const ultimi = new Map<VoceRiepilogo, { dati: unknown; quando: number }>();
+const ultimi = new Map<VoceRiepilogo, { dati: unknown }>();
+// ora dell'ultima RICHIESTA: una voce che risponde 403 o errore non si richiede a ogni battito
+const chiesti = new Map<VoceRiepilogo, number>();
 let timer: ReturnType<typeof setInterval> | null = null;
 let inCorso: Promise<void> | null = null;
 const inAttesa = new Set<VoceRiepilogo>();
 let attesaProgrammata = false;
 
-function giro(voci?: VoceRiepilogo[], forza = false): Promise<void> {
+function giro(voci?: VoceRiepilogo[], forza = false, soglia: (v: VoceRiepilogo) => number = fresco): Promise<void> {
   if (!puoAggiornare() && !forza) return Promise.resolve();
   const ora = Date.now();
   const daChiedere = (voci || [...ascoltatori.keys()]).filter((v) => (ascoltatori.get(v)?.size || 0) > 0
-    && (forza || ora - (ultimi.get(v)?.quando || 0) >= FRESCO_MS));
+    && (forza || ora - (chiesti.get(v) || 0) >= soglia(v)));
   if (!daChiedere.length) return Promise.resolve();
   if (inCorso && !forza) return inCorso;
+  for (const v of daChiedere) chiesti.set(v, ora);
   const p = fetch(`/api/riepilogo?voci=${daChiedere.join(",")}`, { cache: "no-store", headers: { "X-Attivita": attivitaSalvata() } })
     .then(async (r) => {
       if (r.status === 401) { window.location.href = "/login?error=session_expired"; return; }
@@ -34,7 +47,7 @@ function giro(voci?: VoceRiepilogo[], forza = false): Promise<void> {
       for (const v of daChiedere) {
         const e = corpo[v];
         if (!e || e.status !== 200) continue;   // errore di una voce: resta il dato precedente, come prima
-        ultimi.set(v, { dati: e.dati, quando: Date.now() });
+        ultimi.set(v, { dati: e.dati });
         ascoltatori.get(v)?.forEach((cb) => cb(e.dati));
       }
     })
@@ -48,7 +61,7 @@ const alRitorno = () => { if (!document.hidden) void giro(); };
 
 function avvia() {
   if (timer) return;
-  timer = setInterval(() => void giro(), OGNI_MS);
+  timer = setInterval(() => void giro(undefined, false, passo), BATTITO_MS);
   document.addEventListener("visibilitychange", alRitorno);
   window.addEventListener("focus", alRitorno);
 }

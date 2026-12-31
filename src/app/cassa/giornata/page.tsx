@@ -35,6 +35,7 @@ import {
   cassaGiornata, cassaGiornataChiudi, cassaGiornataConferma, cassaGiornataConfermaApertura, cassaGiornataSblocca, type BloccoCassa, cassaGiornataElimina, cassaGiornataRiapri, cassaGiornataRiga, cassaGiornataSalva, cassaGiornataUrlExcel,
   type FoglioCassa, type Tagli, calendarioApri, calendarioChiudi, cassaDaChiudere, type DaChiudere,
 } from "@/lib/api";
+import { puoAggiornare } from "@/lib/polling";
 import { euro as euroFmt } from "@/lib/formato";   // 14/12/2026 (lotto 3 punto 5): un solo formato euro
 
 // formattatori creati UNA volta: prima se ne creava uno per ogni cifra della tabella (lento sugli iMac vecchi, 04/10/2026)
@@ -262,7 +263,7 @@ export default function CassaGiornataPage() {
     const t = setInterval(() => {
       const el = document.activeElement;
       const scrive = el instanceof HTMLElement && el.matches("input,textarea,select");
-      if (!salvaT.current && !reintT.current && !inVolo.current.size && !scrive && !document.hidden) ricarica();
+      if (!salvaT.current && !reintT.current && !inVolo.current.size && !scrive && puoAggiornare()) ricarica();
     }, 60000);
     return () => clearInterval(t);
   }, [aggiornaOgni, ricarica]);
