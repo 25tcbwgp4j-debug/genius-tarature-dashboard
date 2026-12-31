@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Archive, CalendarDays, Loader2, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { fattChiusura, fattUrlChiusura, fattUrlPacchetto } from "@/lib/api";
-import { eur } from "./util";
+import { eur, rifMargine } from "./util";
 import { oggiRoma } from "@/lib/date";
 
 interface Dati {
@@ -76,7 +76,7 @@ export function Chiusure({ societa }: { societa: string }) {
           </div>
           {!!d.regime_margine?.righe && (
             <Card className="p-3">
-              <div className="mb-2 text-sm font-medium">Regime del margine — beni usati (art. 36 DL 41/1995)</div>
+              <div className="mb-2 text-sm font-medium">Regime del margine — beni usati ({rifMargine(oggiRoma())})</div>
               <div className="grid grid-cols-2 gap-x-6 gap-y-0.5 text-sm sm:grid-cols-4">
                 <span>Vendite ({d.regime_margine.righe})</span><span className="tabular-nums">{eur(d.regime_margine.corrispettivi)}</span>
                 <span>Prezzi di acquisto</span><span className="tabular-nums">{eur(d.regime_margine.costi)}</span>

@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { eur, KIT_ADESIVI, type Scheda, type VoceLavorazione, type VoceSoloFattura } from "@/lib/assistenza";
 import { cn } from "@/lib/utils";
 import { Campo, Pill, Scelta, Sezione, area, campo } from "./ui";
+import { rifMargine } from "@/app/fatturazione/util";
+import { oggiRoma } from "@/lib/date";
 
 type V = <K extends keyof Scheda>(k: K) => Scheda[K] | undefined;
 
@@ -114,7 +116,7 @@ export function Lavorazione({ s, v, set, ro, roImporti = false, tecnici, busy, o
                   <span>− Lavorazioni della scheda</span><span className="text-right tabular-nums">{eur(lav)}</span>
                   <b>= Margine Genius</b><b className={`text-right tabular-nums ${marg < 0 ? "text-red-700" : "text-emerald-700"}`}>{eur(marg)}</b>
                 </div>
-                <div className="mt-1 text-xs text-muted-foreground">Alla vendita (scontrino o fattura): regime del margine art. 36 DL 41/1995 — al proprietario {eur(carico)}, sulla differenza {eur(diff)} (lavorazioni + margine) IVA 22% compresa {eur(iva)}, non esposta.</div>
+                <div className="mt-1 text-xs text-muted-foreground">Alla vendita (scontrino o fattura): regime del margine {rifMargine(oggiRoma())} — al proprietario {eur(carico)}, sulla differenza {eur(diff)} (lavorazioni + margine) IVA 22% compresa {eur(iva)}, non esposta.</div>
               </div>}
               {s.conto_vendita_sito && <a className="basis-full text-xs text-blue-700 underline" href={s.conto_vendita_sito.url} target="_blank" rel="noreferrer">
                 Sul sito: {s.conto_vendita_sito.descrizione} · {eur(s.conto_vendita_sito.prezzo)}{s.conto_vendita_sito.codice ? ` · Cod. ${s.conto_vendita_sito.codice}` : ""} (agg. {s.conto_vendita_sito.aggiornato.split("-").reverse().join("/")})</a>}

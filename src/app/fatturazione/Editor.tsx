@@ -38,7 +38,7 @@ import {
   type Scontrino,
 } from "@/lib/api";
 import { CANONI_AVANTIFIORI, periodoCanoni, righeCanoni } from "./canoni";
-import { MODALITA_LABEL, MODALITA_SOCIETA, NATURE_IVA, SOCIETA_LABEL, TIPI_LABEL, eur, ivaMargine, stimaTotali } from "./util";
+import { MODALITA_LABEL, MODALITA_SOCIETA, SOCIETA_LABEL, TIPI_LABEL, eur, ivaMargine, natureIva, rifPreset, stimaTotali, tuIva } from "./util";
 
 // Modello «Canoni locazione Avantifiori → Gingy»: contratti, canoni, decorrenze e sospensione D3 in ./canoni.ts
 // (16/10/2026: D4 1.350 al posto del «D3 1.350» delle fatture 1/EL e 2/EL; D2 da 02/2025; D3 sospeso fino al 12/2027).
@@ -241,7 +241,7 @@ export function Editor({
       if (v === "margine") return { ...r, aliquota: 0, natura: "N5", regime: "margine", riferimento_normativo: null };
       if (v === "0") {
         const n = r.natura && r.natura !== "N5" ? r.natura : "N4";
-        return { ...r, aliquota: 0, natura: n, regime: null, riferimento_normativo: NATURE_IVA[n]?.rif || null, costo_acquisto: null };
+        return { ...r, aliquota: 0, natura: n, regime: null, riferimento_normativo: natureIva(data)[n]?.rif || null, costo_acquisto: null };
       }
       return { ...r, aliquota: Number(v), natura: null, regime: null, riferimento_normativo: null, costo_acquisto: null };
     }));
@@ -566,14 +566,14 @@ export function Editor({
                     <div className="col-span-12 grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <select className={campo} value={r.natura || "N2.2"} onChange={(e) => {
                         const n = e.target.value;
-                        const preset = Object.values(NATURE_IVA).some((x) => x.rif === (r.riferimento_normativo || ""));
+                        const preset = rifPreset(r.riferimento_normativo);
                         setRighe((p) => p.map((x, j) => (j === i ? { ...x, natura: n,
-                          riferimento_normativo: (!x.riferimento_normativo || preset) ? (NATURE_IVA[n]?.rif || null) : x.riferimento_normativo } : x)));
+                          riferimento_normativo: (!x.riferimento_normativo || preset) ? (natureIva(data)[n]?.rif || null) : x.riferimento_normativo } : x)));
                         setSporco(true);
                       }}>
-                        {Object.entries(NATURE_IVA).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+                        {Object.entries(natureIva(data)).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
                       </select>
-                      <input className={campo} placeholder="Riferimento normativo (obbligatorio, es. Art. 10 DPR 633/72)" value={r.riferimento_normativo || ""} onChange={(e) => setR(i, "riferimento_normativo", e.target.value)} />
+                      <input className={campo} placeholder={`Riferimento normativo (obbligatorio, es. ${tuIva(data) ? "Art. 37 D.Lgs. 10/2026" : "Art. 10 DPR 633/72"})`} value={r.riferimento_normativo || ""} onChange={(e) => setR(i, "riferimento_normativo", e.target.value)} />
                     </div>
                   )}
                 </div>

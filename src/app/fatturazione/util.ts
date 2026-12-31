@@ -131,3 +131,36 @@ export const NATURE_IVA: Record<string, { label: string; rif: string }> = {
   "N1": { label: "N1 esclusa art. 15", rif: "Esclusa art. 15 DPR 633/1972" },
   "N7": { label: "N7 IVA assolta in altro Stato UE", rif: "" },
 };
+
+// Testo Unico IVA (D.Lgs. 10/2026), in vigore dal 01/01/2027: stessi codici natura, articoli nuovi. Allineato al
+// backend (fatturazione.RIF_NATURA_2027): se cambi un articolo qui, cambialo anche lì. Il backend riallinea comunque
+// da solo il riferimento all'era della DATA del documento, quindi queste etichette sono solo ciò che l'operatore vede.
+const NATURE_IVA_2027: Record<string, { label: string; rif: string }> = {
+  "N4": { label: "N4 esente (art. 37)", rif: "Operazione esente art. 37 D.Lgs. 10/2026" },
+  "N3.4": { label: "N3.4 non imponibile art. 52 (ambasciate, organismi internaz.)", rif: "Operazione non imponibile art. 52 D.Lgs. 10/2026" },
+  "N3.1": { label: "N3.1 non imponibile esportazione (art. 45)", rif: "Operazione non imponibile art. 45 c. 1 D.Lgs. 10/2026" },
+  "N3.2": { label: "N3.2 cessione intracomunitaria (art. 39)", rif: "Operazione non imponibile art. 39 D.Lgs. 10/2026" },
+  "N2.2": { label: "N2.2 fuori campo / non soggetta (altri casi)", rif: "Operazione non soggetta" },
+  "N2.1": { label: "N2.1 non soggetta (art. 72 c. 7)", rif: "Operazione non soggetta art. 72 c. 7 lett. b D.Lgs. 10/2026" },
+  "N1": { label: "N1 esclusa (art. 29)", rif: "Esclusa art. 29 D.Lgs. 10/2026" },
+  "N7": { label: "N7 IVA assolta in altro Stato UE", rif: "" },
+};
+
+// true se la data del documento (YYYY-MM-DD) ricade nel Testo Unico IVA (>= 01/01/2027). Confronto di stringhe ISO.
+export function tuIva(dataDoc?: string | null): boolean {
+  return (dataDoc || "").slice(0, 10) >= "2027-01-01";
+}
+// Nature IVA (etichette + riferimento proposto) nell'era della data del documento.
+export function natureIva(dataDoc?: string | null): Record<string, { label: string; rif: string }> {
+  return tuIva(dataDoc) ? NATURE_IVA_2027 : NATURE_IVA;
+}
+// Il riferimento è uno dei nostri predefiniti (di una delle due ere)? Serve per decidere se riallinearlo quando
+// cambia la natura: un testo scritto a mano dall'operatore non si tocca.
+export function rifPreset(rif?: string | null): boolean {
+  const r = rif || "";
+  return !!r && (Object.values(NATURE_IVA).some((x) => x.rif === r) || Object.values(NATURE_IVA_2027).some((x) => x.rif === r));
+}
+// Articolo del regime del margine (beni usati) nell'era della data: art. 36 DL 41/1995 fino al 2026, art. 143 dal 2027.
+export function rifMargine(dataDoc?: string | null): string {
+  return tuIva(dataDoc) ? "art. 143 D.Lgs. 10/2026" : "art. 36 DL 41/1995";
+}
