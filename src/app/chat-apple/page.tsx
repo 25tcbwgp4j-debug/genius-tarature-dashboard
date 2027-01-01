@@ -170,7 +170,7 @@ function ChatStaff() {
     }
     if (n === giro.current) { setConv(tutte); setTotale(tot); }
   }, [cerca, filtro, pagine]);
-  useEffect(() => { caricaConv().catch(toastErrore); const t = setInterval(() => { if (puoAggiornare()) caricaConv().catch(() => {}); }, 15000); return () => clearInterval(t); }, [caricaConv]);
+  useEffect(() => { caricaConv().catch(toastErrore); const t = setInterval(() => { if (puoAggiornare()) caricaConv().catch(() => {}); }, 30_000); return () => clearInterval(t); }, [caricaConv]);   // 01/01/2027 D4: da 15 a 30 s
   const caricaRiep = () => assStaffRiepilogo().then(setRiep).catch(() => {});
   useEffect(() => { caricaRiep(); const t = setInterval(() => { if (puoAggiornare()) caricaRiep(); }, 60000); return () => clearInterval(t); }, []);
   useEffect(() => { if (sel) { setMsgs(null); setPannello(false); assStaffMessaggi(sel).then((r) => { setMsgs(r.messaggi); setAltriMsg(!!r.altri); }).catch(toastErrore); } }, [sel]);
@@ -186,7 +186,8 @@ function ChatStaff() {
   // 25/10/2026: risposte proposte dalla verifica periodica (ogni 10 minuti)
   const [proposte, setProposte] = useState<StaffProposta[]>([]);
   const caricaProposte = () => assStaffProposte().then((r) => setProposte(r.proposte)).catch(() => {});
-  useEffect(() => { caricaProposte(); const t = setInterval(() => { if (puoAggiornare()) caricaProposte(); }, 15000); return () => clearInterval(t); }, []);
+  useEffect(() => { caricaProposte(); const t = setInterval(() => { if (puoAggiornare()) caricaProposte(); }, 30_000);   // 01/01/2027 D4: da 15 a 30 s
+  return () => clearInterval(t); }, []);
   const propDi = (chat: string) => proposte.find((p) => p.chat_id === chat);
   // 05/12/2026: la chat aperta da un link (?tel=) o dal riquadro in cima può non essere tra quelle caricate → la si chiede a parte
   const inElenco = conv?.find((x) => x.chat_id === sel) || null;
@@ -425,7 +426,7 @@ function ChatChatbot() {
   const [busy, setBusy] = useState(false);
 
   const caricaConv = () => listConversations({ search: q || undefined }).then((r) => setConv(r.conversations)).catch(toastErrore);
-  useEffect(() => { caricaConv(); const t = setInterval(() => { if (puoAggiornare()) caricaConv(); }, 15000); return () => clearInterval(t); }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { caricaConv(); const t = setInterval(() => { if (puoAggiornare()) caricaConv(); }, 30_000); return () => clearInterval(t); }, [q]); // eslint-disable-line react-hooks/exhaustive-deps -- 01/01/2027 D4: da 15 a 30 s
   useEffect(() => {
     if (!sel) return;
     setMsgs(null);

@@ -97,10 +97,11 @@ function Riga({ t, conData, onCambiata }: { t: Telefonata; conData?: boolean; on
         <td data-label="Interno" className="p-2.5">{t.interno || "—"}</td>
         <td data-label="Linea" className="p-2.5">{t.linee.filter(Boolean).join(", ") || "—"}</td>
         <td className="azioni whitespace-nowrap p-2.5 text-right">
-          <Button size="sm" variant={segnata ? "default" : "outline"} disabled={busy} aria-pressed={segnata} className={segnata ? "bg-amber-600 text-white hover:bg-amber-700" : undefined}
+          {/* 01/01/2027 (D6): un numero nascosto non si può richiamare (resta il pulsante se era già segnata, per toglierla) */}
+          {(t.numero || segnata) && <Button size="sm" variant={segnata ? "default" : "outline"} disabled={busy} aria-pressed={segnata} className={segnata ? "bg-amber-600 text-white hover:bg-amber-700" : undefined}
             onClick={() => salva({ da_richiamare: !segnata })}>
             <Flag className="mr-1.5 h-4 w-4" /> Da richiamare
-          </Button>
+          </Button>}
           <Button size="sm" variant={t.nota ? "secondary" : "outline"} className="ml-1.5" aria-expanded={noteAperte} onClick={() => setNoteAperte(!noteAperte)}>
             <NotebookPen className="mr-1.5 h-4 w-4" /> Nome e note
           </Button>

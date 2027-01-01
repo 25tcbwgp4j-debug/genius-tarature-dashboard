@@ -73,6 +73,8 @@ function Pagina() {
   const lav = lavoratori.find((l) => l.id === lavId) || null;
   const spostaMese = (n: number) => {
     const t = anno * 12 + (mese - 1) + n;
+    // 01/01/2027 (D6, revisione Tarature): oltre dicembre dell'anno in corso non si va (l'anno non sarebbe nell'elenco)
+    if (Math.floor(t / 12) > annoRoma()) return;
     setAnno(Math.floor(t / 12));
     setMese((t % 12) + 1);
   };
@@ -101,9 +103,9 @@ function Pagina() {
               {MESI.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
             </select>
             <select className={selCls} value={anno} onChange={(e) => setAnno(Number(e.target.value))} aria-label="Anno">
-              {Array.from({ length: 6 }, (_, i) => annoRoma() + 1 - i).map((a) => <option key={a} value={a}>{a}</option>)}
+              {[...new Set([...Array.from({ length: 6 }, (_, i) => annoRoma() - i), anno])].sort((a, b) => b - a).map((a) => <option key={a} value={a}>{a}</option>)}
             </select>
-            <Button size="icon-sm" variant="ghost" onClick={() => spostaMese(1)} aria-label="Mese successivo"><ChevronRight /></Button>
+            <Button size="icon-sm" variant="ghost" onClick={() => spostaMese(1)} disabled={anno >= annoRoma() && mese === 12} aria-label="Mese successivo"><ChevronRight /></Button>
           </div>
         </div>
       </div>

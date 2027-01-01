@@ -55,11 +55,10 @@ export default function AutorizzazioniPage() {
       setAttesa(tutte.filter((a) => a.stato === "in_attesa"));
       setStorico(tutte.filter((a) => a.stato !== "in_attesa"));
     } catch (e) { toastErrore(e); } finally { setLoading(false); }
-    aggiornaInAttesa();
-  }, [aggiornaInAttesa]);
+  }, []);
   useEffect(() => {
     carica();
-    const t = setInterval(() => { if (puoAggiornare()) carica(); }, 30_000);
+    const t = setInterval(() => { if (puoAggiornare()) carica(); }, 60_000);   // 01/01/2027 D4: da 30 a 60 s
     return () => clearInterval(t);
   }, [carica]);
 
@@ -70,7 +69,11 @@ export default function AutorizzazioniPage() {
     try {
       if (approva) { await autApprova(a.id); toast.success("Approvata ed eseguita"); }
       else { await autRifiuta(a.id); toast.success("Richiesta rifiutata"); }
-    } catch (e) { toastErrore(e); } finally { setBusy(""); carica(); }
+    } catch (e) { toastErrore(e); } finally {
+      setBusy(""); carica();
+      // 01/01/2027 (D4): il numero nel menu si rilegge solo dopo una decisione, non più a ogni giro della pagina
+      aggiornaInAttesa();
+    }
   }
 
   const riga = (a: Autorizzazione, conAzioni: boolean) => {

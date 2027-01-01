@@ -19,9 +19,16 @@ const OGNI_MS = 60_000;
 const PASSO: Partial<Record<VoceRiepilogo, number>> = { dopo_bonifici: 20_000, dopo_documenti: 20_000 };
 const FRESCO_MS = 30_000;
 const FRESCO_BREVE_MS = 15_000;
-const fresco = (v: VoceRiepilogo) => (PASSO[v] ? FRESCO_BREVE_MS : FRESCO_MS);
+// 01/01/2027 (verifica integrale D3): il passo veloce solo dove si lavora sui pagamenti (schede, banco, cassa, fatture,
+//   bonifici). Sulle altre pagine (magazzino, utenti, statistiche…) era l'unica ragione di 3 chiamate al minuto.
+const PAGINE_VELOCI = ["/assistenza", "/cassa", "/fatturazione", "/bonifici-arrivati", "/sessioni"];
+export function passoVeloceQui(percorso: string): boolean {
+  return percorso === "/" || PAGINE_VELOCI.some((p) => percorso === p || percorso.startsWith(p + "/"));
+}
+const veloce = (v: VoceRiepilogo) => !!PASSO[v] && (typeof window === "undefined" || passoVeloceQui(window.location.pathname));
+const fresco = (v: VoceRiepilogo) => (veloce(v) ? FRESCO_BREVE_MS : FRESCO_MS);
 // 2 s di tolleranza: la risposta arriva un attimo dopo il battito
-const passo = (v: VoceRiepilogo) => (PASSO[v] || OGNI_MS) - 2_000;
+const passo = (v: VoceRiepilogo) => (veloce(v) ? PASSO[v]! : OGNI_MS) - 2_000;
 const ascoltatori = new Map<VoceRiepilogo, Set<Ascoltatore>>();
 const ultimi = new Map<VoceRiepilogo, { dati: unknown }>();
 // ora dell'ultima RICHIESTA: una voce che risponde 403 o errore non si richiede a ogni battito

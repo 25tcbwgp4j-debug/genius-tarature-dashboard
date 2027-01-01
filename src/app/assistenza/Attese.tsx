@@ -7,6 +7,7 @@
 //   senza data di arrivo (/api/assistenza/schede?stato=…).
 //   15/11/2026 (sera): i giorni di fermo sono quelli REALI, dall'ultimo cambiamento della scheda (updated_at): una scheda
 //   accettata da 10 giorni ma toccata ieri non è ferma.
+import { messaggioBanale } from "@/lib/messaggio_banale";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Hourglass, MessageCircle } from "lucide-react";
@@ -31,7 +32,9 @@ export function AspettanoRisposta() {
       const ora = Date.now();
       setLista((r.conversazioni || []).filter((c) => {
         const t = c.ultimo?.inviato_il ? new Date(c.ultimo.inviato_il).getTime() : 0;
-        return c.ultimo && !c.ultimo.da_noi && t && ora - t > 2 * ORA && ora - t < 7 * GIORNO;
+        // 01/01/2027 (D5): «👍», «Ok», «Grazie», «Buon anno» non aspettano una risposta (stesso criterio del risponditore)
+        return c.ultimo && !c.ultimo.da_noi && t && ora - t > 2 * ORA && ora - t < 7 * GIORNO
+          && !messaggioBanale(c.ultimo.testo, c.ultimo.tipo);
       }).sort((a, b) => String(a.ultimo.inviato_il).localeCompare(String(b.ultimo.inviato_il))));
     }).catch(() => { if (vivo) setLista([]); });
     carica();

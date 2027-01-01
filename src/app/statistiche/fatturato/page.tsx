@@ -33,6 +33,8 @@ const C_METODI: Record<Metodo, string> = {
 };
 
 const fmtEur = (n: number) => euroFmt(n || 0);
+// 01/01/2027 (D6): fondo scala minimo, così un periodo tutto a 0 € non dà tacche ripetute («0 € 0 € 1 € 1 € 1 €»)
+const MINIMO_ASSE = 100;
 const fmtEur0 = (n: number) => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", useGrouping: "always", maximumFractionDigits: 0 }).format(n || 0);
 const MONTH_IT = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
 const meseLabel = (mk: string) => { const [y, m] = mk.split("-"); return `${MONTH_IT[parseInt(m, 10) - 1] || m} ${y.slice(2)}`; };
@@ -76,7 +78,7 @@ function Bars({ data, mostraValori, percentuali = false }: { data: Barra[]; most
   const [hover, setHover] = useState<number | null>(null);
   const W = 760, H = 320, padL = 56, padR = 16, padT = 18, padB = 34;
   const plotW = W - padL - padR, plotH = H - padT - padB;
-  const max = niceMax(Math.max(1, ...data.map((d) => Math.max(d.parti.reduce((a, p) => a + Math.max(0, p.value), 0), d.prec || 0))));
+  const max = niceMax(Math.max(MINIMO_ASSE, ...data.map((d) => Math.max(d.parti.reduce((a, p) => a + Math.max(0, p.value), 0), d.prec || 0))));
   const n = data.length || 1;
   const band = plotW / n;
   const bw = Math.max(2, Math.min(46, band * 0.66));
@@ -147,7 +149,7 @@ function Cumulato({ punti }: { punti: { key: string; label: string; v: number }[
   const [hover, setHover] = useState<number | null>(null);
   const W = 760, H = 220, padL = 56, padR = 16, padT = 16, padB = 30;
   const plotW = W - padL - padR, plotH = H - padT - padB;
-  const max = niceMax(Math.max(1, ...punti.map((d) => d.v)));
+  const max = niceMax(Math.max(MINIMO_ASSE, ...punti.map((d) => d.v)));
   const n = punti.length;
   const x = (i: number) => padL + (n <= 1 ? plotW / 2 : (plotW * i) / (n - 1));
   const y = (v: number) => padT + plotH - (Math.max(0, v) / max) * plotH;

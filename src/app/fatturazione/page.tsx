@@ -387,7 +387,7 @@ function Pagina() {
         <div className={`text-xs ${ricStato.ultimo.ok ? "text-muted-foreground" : "font-medium text-red-700 dark:text-red-300"}`}>
           Fatture ricevute — ultimo controllo SdI: {new Date(ricStato.ultimo.quando).toLocaleString("it-IT", { timeZone: "Europe/Rome", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
           {" "}({ricStato.ultimo.trigger === "manuale" ? "manuale" : ricStato.ultimo.trigger === "giornaliero" ? "giro delle 8/14" : "automatico ogni 15'"}, {ricStato.ultimo.fonte === "effatta" ? "Effatta" : ricStato.ultimo.fonte})
-          {" · "}{ricStato.ultimo.ok ? `${ricStato.ultimo.controllate} in Effatta negli ultimi 3 mesi, ${ricStato.ultimo.nuove} nuove` : erroreRicevute(ricStato.ultimo.messaggio)}
+          {" · "}{ricStato.ultimo.ok ? `${ricStato.ultimo.controllate} in Effatta negli ultimi 3 mesi, ${ricStato.ultimo.nuove} arrivate nell'ultimo controllo` : erroreRicevute(ricStato.ultimo.messaggio)}
           {/* 15/11/2026 (piano 2.8): il testo tecnico (in inglese, dal server di Effatta) solo al titolare, ripiegato */}
           {!ricStato.ultimo.ok && admin && ricStato.ultimo.messaggio && (
             <details className="mt-0.5 font-normal text-muted-foreground"><summary className="cursor-pointer">dettaglio tecnico</summary>
@@ -404,7 +404,7 @@ function Pagina() {
             className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === k ? "border-primary font-medium" : "border-transparent text-muted-foreground"}`}>
             {l}
             {k === "incassare" && rie && (rie.da_incassare ?? 0) > 0 && <span className="ml-1 rounded bg-amber-500/15 px-1 text-[10px] text-amber-700 dark:text-amber-300">{eur(rie.da_incassare ?? 0)}</span>}
-            {k === "ricevuta" && (ricStato?.nuove_da_vedere ?? 0) > 0 && <span className="ml-1 rounded-full bg-red-600 px-1.5 text-[10px] font-semibold text-white" title="Fatture ricevute arrivate dallo SdI e non ancora viste">{ricStato?.nuove_da_vedere} nuove</span>}
+            {k === "ricevuta" && (ricStato?.nuove_da_vedere ?? 0) > 0 && <span className="ml-1 rounded-full bg-red-600 px-1.5 text-[10px] font-semibold text-white" title="Fatture ricevute arrivate dallo SdI e non ancora viste">{ricStato?.nuove_da_vedere} da vedere</span>}
             {k === "pagare" && rie && (rie.da_pagare ?? 0) > 0 && <span className="ml-1 rounded bg-muted px-1 text-[10px]">{eur(rie.da_pagare ?? 0)}</span>}
           </button>
         ))}

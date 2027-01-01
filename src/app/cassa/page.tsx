@@ -266,7 +266,7 @@ export default function CassaPage() {
   const inStampa = !!oggi?.scontrini.some((x) => ["da_stampare", "in_stampa"].includes(x.stato) || x.annulla_e_fattura?.stato === "in_attesa");
   useEffect(() => { ricarica(); }, [ricarica]);
   useEffect(() => {
-    const t = setInterval(() => { if (puoAggiornareSenzaDisturbo()) ricarica(true); }, inStampa ? 10_000 : 30_000);
+    const t = setInterval(() => { if (puoAggiornareSenzaDisturbo()) ricarica(true); }, inStampa ? 10_000 : 60_000);   // 01/01/2027 D4: da 30 a 60 s (in stampa resta 10 s)
     return () => clearInterval(t);
   }, [ricarica, inStampa]);
   useEffect(() => {

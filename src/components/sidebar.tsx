@@ -85,6 +85,9 @@ const AMMINISTRAZIONE: Voce[] = [
   { href: "/impostazioni", label: "Impostazioni", icon: Settings },
 ];
 
+
+// 01/01/2027 (D6): titolo della scheda del browser per le pagine che non sono voci del menu
+const TITOLI_FUORI_MENU: Record<string, string> = { "/buste-paga": "Buste paga" };
 export const MENU_TARATURE: Voce[] = [
   { href: "/", label: "Registro", icon: ClipboardList },
   { href: "/chat", label: "Chat WhatsApp tarature", icon: MessageSquare },
@@ -233,7 +236,9 @@ export function Sidebar() {
     return () => clearTimeout(t);
   }, [mobileOpen]);
   // 15/11/2026 (piano 2.13): titolo della scheda del browser = la pagina aperta («Cassa del giorno · Genius Lab»)
-  const titoloPagina = voceAttiva ? (voceAttiva.href === "/" ? (attivita === "apple" ? "Panoramica Apple" : "Registro tarature") : voceAttiva.label) : "";
+  // 01/01/2027 (D6): le pagine fuori dal menu (si aprono da altre pagine) restavano senza titolo della scheda
+  const fuoriMenu = Object.entries(TITOLI_FUORI_MENU).find(([h]) => pathname === h || pathname.startsWith(h + "/"))?.[1] || "";
+  const titoloPagina = voceAttiva ? (voceAttiva.href === "/" ? (attivita === "apple" ? "Panoramica Apple" : "Registro tarature") : voceAttiva.label) : fuoriMenu;
   useEffect(() => {
     if (!titoloPagina) return;
     const voluto = `${titoloPagina} · Genius Lab`;

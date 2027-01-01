@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date("2026-12-30T10:00:00Z") });   // mercoledì, orario di negozio
-  const w = { addEventListener: () => {}, removeEventListener: () => {}, location: { href: "" } };
+  const w = { addEventListener: () => {}, removeEventListener: () => {}, location: { href: "", pathname: "/assistenza" } };
   vi.stubGlobal("window", w);
   vi.stubGlobal("document", { hidden: false, addEventListener: () => {}, removeEventListener: () => {} });
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
@@ -63,4 +63,30 @@ test("attività: ogni scheda del browser ha la sua, le nuove partono dall'ultima
   expect(attivitaSalvata()).toBe("tarature");
   vi.stubGlobal("window", { localStorage: locale, sessionStorage: mem() });
   expect(attivitaSalvata()).toBe("apple");
+});
+
+// 01/01/2027 (verifica integrale D3): passo di 20 s solo sulle pagine dei pagamenti
+test("passo veloce solo su home, schede, cassa, fatture, bonifici, sessioni", async () => {
+  const { passoVeloceQui } = await import("@/lib/riepilogo");
+  for (const p of ["/", "/assistenza", "/assistenza/scheda", "/cassa", "/fatturazione", "/bonifici-arrivati", "/sessioni/abc"]) {
+    expect(passoVeloceQui(p)).toBe(true);
+  }
+  for (const p of ["/magazzino", "/utenti", "/statistiche/fatturato", "/buste-paga", "/audit", "/cassaforte"]) {
+    expect(passoVeloceQui(p)).toBe(false);
+  }
+});
+
+test("su /magazzino le voci brevi seguono il minuto: 60 s di pagina ferma = 1 chiamata in più", async () => {
+  (globalThis as unknown as { window: { location: { pathname: string } } }).window.location.pathname = "/magazzino";
+  const chieste: string[][] = [];
+  vi.stubGlobal("fetch", async (u: string) => {
+    const voci = new URL(u, "http://x").searchParams.get("voci")!.split(",");
+    chieste.push(voci);
+    return { ok: true, status: 200, json: async () => Object.fromEntries(voci.map((v) => [v, { status: 200, dati: {} }])) };
+  });
+  const { iscriviRiepilogo } = await import("@/lib/riepilogo");
+  for (const v of ["bonifici", "dopo_bonifici", "dopo_documenti"] as const) iscriviRiepilogo(v, () => {});
+  await vi.advanceTimersByTimeAsync(100);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(chieste).toHaveLength(2);
 });
