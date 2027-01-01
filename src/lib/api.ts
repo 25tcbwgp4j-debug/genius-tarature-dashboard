@@ -1117,7 +1117,7 @@ export interface SpedRiga {
   tracking_fase: SpedFase | null; tracking_descrizione: string | null; tracking_luogo: string | null; tracking_ultimo_movimento: string | null;
   tracking_consegna_prevista: string | null; tracking_consegnata_il: string | null; tracking_errore: string | null; avviso_pacco: string | null;
 }
-export type SpedFase = 'da_ritirare' | 'al_punto' | 'in_viaggio' | 'in_consegna' | 'problema' | 'consegnata';
+export type SpedFase = 'da_ritirare' | 'al_punto' | 'in_viaggio' | 'in_consegna' | 'rinviata' | 'problema' | 'consegnata';
 export interface SpedSituazione { in_arrivo: SpedRiga[]; in_uscita: SpedRiga[]; da_accettare: SpedRiga[]; aggiornato_at: string | null }
 export const spedSituazione = (): Promise<SpedSituazione> => fetchAPI('/api/spedizioni/situazione');
 export const spedSituazioneAggiorna = (): Promise<{ controllati: number; aggiornati: number; consegnati: number; errori: number }> =>

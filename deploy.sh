@@ -29,5 +29,11 @@ trap pulisci EXIT
 git -C "$QUI" worktree add --quiet --detach "$COPIA" HEAD
 echo "Pubblico $(git -C "$COPIA" log --oneline -1)"
 cd "$COPIA"
+# 01/01/2027 (verifica integrale C10): prima di pubblicare, controllo dei tipi e test SUL COMMIT (non sulla cartella di
+#   lavoro). node_modules preso in prestito dalla cartella vera e tolto prima dell'invio a Vercel. Se fallisce, non si pubblica.
+ln -s "$QUI/node_modules" "$COPIA/node_modules"
+echo "Controllo tipi (tsc)…"; npx tsc --noEmit -p . || { echo "ERRORE: tipi non validi, NON pubblico."; exit 1; }
+echo "Test (npm test)…"; npm test --silent || { echo "ERRORE: test falliti, NON pubblico."; exit 1; }
+rm -f "$COPIA/node_modules"
 npx vercel --prod --yes
 echo "Deploy Tarature completato."

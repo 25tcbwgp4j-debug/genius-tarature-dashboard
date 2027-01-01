@@ -17,6 +17,8 @@ const FASI: Record<SpedFase, { testo: string; classe: string }> = {
   al_punto: { testo: "Al punto di deposito", classe: "bg-amber-100 text-amber-900" },
   in_viaggio: { testo: "In viaggio", classe: "bg-blue-100 text-blue-800" },
   in_consegna: { testo: "In consegna oggi", classe: "bg-indigo-100 text-indigo-800" },
+  // 01/01/2027 (C11): eccezione del corriere con una nuova data di consegna (es. rinvio festivo) → ambra, non rosso
+  rinviata: { testo: "Rinviata", classe: "bg-amber-100 text-amber-900" },
   problema: { testo: "Ritardo o problema", classe: "bg-red-100 text-red-800" },
   consegnata: { testo: "Consegnato", classe: "bg-green-100 text-green-800" },
 };
@@ -26,7 +28,8 @@ const giorno = (v: string) => v.split("-").reverse().slice(0, 2).join("/");
 
 export function BadgeFase({ r }: { r: SpedRiga }) {
   const f = FASI[r.tracking_fase || (r.status === "consegnata" ? "consegnata" : "da_ritirare")];
-  return <span className={`rounded px-1.5 py-0.5 text-xs ${f.classe}`}>{f.testo}</span>;
+  const testo = r.tracking_fase === "rinviata" && r.tracking_consegna_prevista ? `Rinviata al ${giorno(r.tracking_consegna_prevista)}` : f.testo;
+  return <span className={`rounded px-1.5 py-0.5 text-xs ${f.classe}`}>{testo}</span>;
 }
 
 function Pacco({ r }: { r: SpedRiga }) {
