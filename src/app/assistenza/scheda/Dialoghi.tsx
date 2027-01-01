@@ -150,9 +150,10 @@ const okValido = (canale: string, motivo: string) => !!canale && (canale !== SEN
 const MSG_OK_MANCANTE = "Scegli come ha accettato il cliente (mail, WhatsApp, online, firmato in negozio, verbalmente o al telefono).";
 
 // ---------------------------------------------------------------------------
-export type TipoInvio = "ricevuta" | "preventivo" | "aggiornamento" | "aggiornamento_riparazione" | "trova";
+export type TipoInvio = "ricevuta" | "preventivo" | "aggiornamento" | "aggiornamento_riparazione" | "trova" | "disattiva_trova";
 const TITOLI: Record<TipoInvio, string> = { ricevuta: "Ricevuta d'ingresso", preventivo: "INVIA PREVENTIVO", aggiornamento: "INVIA AGGIORNAMENTO PREVENTIVO",
-  aggiornamento_riparazione: "Aggiornamento riparazione", trova: "Istruzioni «Trova il mio» (abilitare la riparazione)" };
+  aggiornamento_riparazione: "Aggiornamento riparazione", trova: "Istruzioni «Trova il mio» (abilitare la riparazione)",
+  disattiva_trova: "Chiedi di disattivare «Trova il mio» (chiusura pratica Apple)" };
 
 /** Invio al cliente: mail + WhatsApp SEMPRE selezionati (si possono togliere solo apposta). */
 export function DialogoInvio({ s, tipo, onClose, onInvia, admin = false }: { s: Scheda; tipo: TipoInvio; onClose: () => void; onInvia: (b: Record<string, unknown>) => Promise<Esito | null>; admin?: boolean }) {

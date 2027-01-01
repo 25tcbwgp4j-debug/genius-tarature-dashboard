@@ -956,6 +956,10 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
             }}>Restituisci senza riparare</Button>)}
         {!ro && st !== "in_arrivo" && st !== "consegnato" && !(st === "rifiutato" && !["fatto", "non_serve"].includes(s.rimontaggio || "")) && <Button size="sm" variant={(st === "accettato" && ["finita", "non_riparabile"].includes(s.riparazione_stato || "")) || st === "rifiutato" ? "default" : "outline"} disabled={!!busy} onClick={() => setDlg({ k: "pronto" })}>{st === "rifiutato" && nonRiparabileVerifica(s) ? "Manda il PRONTO negativo" : "PRONTO"}</Button>}
         {!ro && st === "pronto" && <Button size="sm" variant={s.pagata || s.saldo <= 0 ? "default" : "outline"} disabled={!!busy} onClick={() => setDlg({ k: "consegna" })}>{s.pagata || s.saldo <= 0 || pagaFineMese(s) ? "CONSEGNA" : "💶 Incassa e consegna"}</Button>}
+        {/* 14/12/2026 (Christian, 63599): su TUTTE le schede, anche chiuse o in sola lettura, si può chiedere al cliente di
+            disattivare «Trova il mio» (la pratica Apple, es. Data Transfer, si chiude solo così). È solo un invio: non modifica la scheda */}
+        <Button size="sm" variant="outline" disabled={!!busy} data-testid="disattiva-trova" onClick={() => setDlg({ k: "invio", tipo: "disattiva_trova" })}
+          title="Manda al cliente (mail + WhatsApp) le istruzioni per disattivare «Trova il mio» da remoto e chiudere la pratica Apple. Vale anche sulle schede chiuse; la scheda non cambia.">🔓 Disattiva «Trova il mio»</Button>
         <span className="mx-0.5 hidden h-6 w-px bg-border sm:block" />
         <MenuPdf id={s.id} prima={() => salva(true)} />
         <Button size="sm" variant="outline" disabled={stampando} onClick={() => stampa("etichetta")} title="Etichetta Brother"><Tag />Etichetta</Button>
@@ -1147,9 +1151,9 @@ export function SchedaView({ id, cfg, operatore, setOperatore, onApri, onCambiat
         setDlg(trovaDopoInvio.current ? { k: "trova_dopo_preventivo" } : null);
         trovaDopoInvio.current = false;
       }} onInvia={async (body) => {
-        const nome = dlg.tipo === "ricevuta" ? "ricevuta" : dlg.tipo === "aggiornamento_riparazione" ? "aggiornamento-riparazione" : dlg.tipo === "trova" ? "trova" : "preventivo";
+        const nome = dlg.tipo === "ricevuta" ? "ricevuta" : dlg.tipo === "aggiornamento_riparazione" ? "aggiornamento-riparazione" : dlg.tipo === "trova" ? "trova" : dlg.tipo === "disattiva_trova" ? "disattiva-trova" : "preventivo";
         const corpo = dlg.tipo === "preventivo" || dlg.tipo === "aggiornamento" ? { ...body, tipo: dlg.tipo } : dlg.tipo === "trova" ? { ...body, azione: "invia", forza: trovaForza.current } : body;
-        const r = await azione(nome, corpo, dlg.tipo === "ricevuta" ? "Ricevuta" : dlg.tipo === "aggiornamento_riparazione" ? "Aggiornamento riparazione" : dlg.tipo === "trova" ? "Istruzioni «Trova il mio» inviate" : body.programma_il ? "Preventivo PROGRAMMATO" : "Preventivo inviato", ["preventivo_testi"]);
+        const r = await azione(nome, corpo, dlg.tipo === "ricevuta" ? "Ricevuta" : dlg.tipo === "aggiornamento_riparazione" ? "Aggiornamento riparazione" : dlg.tipo === "trova" ? "Istruzioni «Trova il mio» inviate" : dlg.tipo === "disattiva_trova" ? "Chiesto al cliente di disattivare «Trova il mio»" : body.programma_il ? "Preventivo PROGRAMMATO" : "Preventivo inviato", ["preventivo_testi"]);
         if (r && (dlg.tipo === "preventivo" || dlg.tipo === "aggiornamento") && !body.programma_il && s.trova_il_mio === "attivo" && s.gsx?.trova_verifica?.stato === "attivo") trovaDopoInvio.current = true;   // 13/11: solo se lo conferma Apple
         return r ? (r.esito as Esito) : null;
       }} />}
