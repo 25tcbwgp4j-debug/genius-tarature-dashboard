@@ -13,7 +13,8 @@ async function authedFetch(path: string, init: RequestInit = {}) {
   const h = new Headers(init.headers);
   if (token) h.set("Authorization", `Bearer ${token}`);
   if (!h.has("Content-Type") && init.body) h.set("Content-Type", "application/json");
-  return fetch(`${BACKEND_URL}${path}`, { ...init, headers: h, cache: "no-store" });
+  // 01/01/2027 (verifica gestionale): senza tempo massimo un backend fermo teneva Vercel appeso fino a 300 s (/audit, 31/12)
+  return fetch(`${BACKEND_URL}${path}`, { signal: AbortSignal.timeout(30_000), ...init, headers: h, cache: "no-store" });
 }
 
 async function ensureAdmin() {

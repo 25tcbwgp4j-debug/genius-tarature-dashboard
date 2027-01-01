@@ -96,6 +96,8 @@ export async function proxy(request: NextRequest) {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
         // edge runtime fetch: no body needed
+        // 01/01/2027: tempo massimo, se il backend non risponde la pagina si apre col token vecchio (prima restava appesa)
+        signal: AbortSignal.timeout(5_000),
       });
       if (refreshRes.ok) {
         const data = (await refreshRes.json()) as { token?: string };

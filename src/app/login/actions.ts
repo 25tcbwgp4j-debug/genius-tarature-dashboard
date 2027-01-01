@@ -42,6 +42,7 @@ export async function login(formData: FormData) {
       headers: { "Content-Type": "application/json", ...firmati },
       body: JSON.stringify({ email, password }),
       cache: "no-store",
+      signal: AbortSignal.timeout(30_000),   // 01/01/2027: backend fermo → «backend non raggiungibile», non attesa infinita
     });
   } catch {
     redirect("/login?error=backend_unreachable");
@@ -87,6 +88,7 @@ export async function logout() {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
         cache: "no-store",
+        signal: AbortSignal.timeout(10_000),
       });
     } catch {
       // best-effort, non bloccare il logout su errore di rete

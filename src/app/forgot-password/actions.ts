@@ -16,6 +16,7 @@ export async function requestPasswordReset(formData: FormData) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email }),
+      signal: AbortSignal.timeout(30_000),   // 01/01/2027: tempo massimo
       cache: "no-store",
     });
   } catch {
